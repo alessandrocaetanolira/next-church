@@ -1,0 +1,2 @@
+export const BOMB_QUIZ_TURN_SECONDS = 8;
+export const BOMB_QUIZ_QUESTION_COUNT = 10;

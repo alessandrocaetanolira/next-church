@@ -117,6 +117,9 @@ export interface LocalTeam {
 /** Pergunta do Quiz Bíblico. */
 export interface QuizQuestion {
   id?: number;
+  /** ID da questão no banco do tenant; o ID local continua sendo autoincremento do Dexie. */
+  serverId?: string;
+  tenantId?: string;
   question: string;
   options: string[];
   correctIndex: number;
@@ -335,6 +338,11 @@ class ChurchDB extends Dexie {
       bibleFavorites: '++id, tenantId, userId, &[tenantId+userId+translation+bookAbbrev+chapter+selectionKey], translation, bookAbbrev, chapter, createdAt',
       bibleAnnotations: '++id, tenantId, userId, translation, bookAbbrev, chapter, createdAt, updatedAt',
     });
+
+    // v3: perguntas recebidas do servidor ficam separadas por tenant no cache offline.
+    this.version(3).stores({
+      quizQuestions: '++id, tenantId, serverId, category, difficulty',
+    });
   }
 }
 
@@ -354,6 +362,53 @@ export async function seedQuizQuestions() {
   // O seed também precisa atualizar instalações existentes; checar apenas
   // count deixava usuários antigos presos ao primeiro conjunto de perguntas.
   if (missingQuestions.length > 0) await db.quizQuestions.bulkAdd(missingQuestions);
+}
+
+/** Prioriza o catálogo sincronizado do tenant e usa seeds locais como fallback offline. */
+export function getQuizQuestionsForTenant(questions: QuizQuestion[], tenantId: string) {
+  const tenantQuestions = tenantId ? questions.filter((item) => item.tenantId === tenantId) : [];
+  if (!tenantQuestions.length) return questions.filter((item) => !item.tenantId);
+
+  const tenantPrompts = new Set(tenantQuestions.map((item) => item.question));
+  return [
+    ...tenantQuestions,
+    ...questions.filter((item) => !item.tenantId && !tenantPrompts.has(item.question)),
+  ];
+}
+
+/** Atualiza o cache local com as perguntas do banco do tenant sem apagar o fallback offline. */
+export async function syncQuizQuestions(remoteQuestions: Array<Omit<QuizQuestion, 'id' | 'tenantId'> & { id: string }>, tenantId: string) {
+  const existing = await db.quizQuestions.toArray();
+  const tenantQuestions = existing.filter((item) => item.tenantId === tenantId);
+  const byServerId = new Map(tenantQuestions.filter((item) => item.serverId).map((item) => [item.serverId!, item]));
+  const byQuestion = new Map(tenantQuestions.map((item) => [item.question, item]));
+  const serverIds = new Set(remoteQuestions.map((item) => item.id));
+  const remotePrompts = new Set(remoteQuestions.map((item) => item.question));
+
+  await db.transaction('rw', db.quizQuestions, async () => {
+    const upserts = remoteQuestions.map((remote) => {
+      const current = byServerId.get(remote.id) ?? byQuestion.get(remote.question);
+      return {
+        ...(current?.id !== undefined ? { id: current.id } : {}),
+        serverId: remote.id,
+        tenantId,
+        question: remote.question,
+        options: remote.options,
+        correctIndex: remote.correctIndex,
+        category: remote.category,
+        difficulty: remote.difficulty,
+        points: remote.points,
+      } satisfies QuizQuestion;
+    });
+
+    if (upserts.length) await db.quizQuestions.bulkPut(upserts);
+
+    const staleServerQuestions = existing
+      .filter((item) => item.tenantId === tenantId && item.serverId && !serverIds.has(item.serverId) && !remotePrompts.has(item.question))
+      .map((item) => item.id)
+      .filter((id): id is number => id !== undefined);
+    if (staleServerQuestions.length) await db.quizQuestions.bulkDelete(staleServerQuestions);
+  });
 }
 
 /**

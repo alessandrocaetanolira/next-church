@@ -1,6 +1,7 @@
 import { useState } from "react";
 import GameLayout from "@/features/new-games/components/GameLayout";
 import { useWinnerSound } from "@/features/new-games/hooks/use-winner-sound";
+import { playConfirmationSound } from "@/lib/notification-sound";
 
 const QUESTIONS = [
   { q: "Quantos dias Deus levou para criar o mundo?", options: ["5", "6", "7", "10"], answer: 1 },
@@ -50,7 +51,10 @@ const BibleQuizGame = () => {
   const handleSelect = (i: number) => {
     if (selected !== null) return;
     setSelected(i);
-    if (i === question.answer) setScore(s => s + 1);
+    if (i === question.answer) {
+      setScore(s => s + 1);
+      playConfirmationSound();
+    }
     setTimeout(() => {
       if (current + 1 < questions.length) {
         setCurrent(c => c + 1);

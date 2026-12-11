@@ -1,6 +1,6 @@
 /** Dados iniciais locais que não dependem do conteúdo bíblico compartilhado. */
 
-import { QuizQuestion } from './db';
+import type { QuizQuestion } from './db';
 
 export const initialQuizQuestions: QuizQuestion[] = [
   { question: 'Quem construiu a arca?', options: ['Moisés', 'Noé', 'Abraão', 'Davi'], correctIndex: 1, category: 'Antigo Testamento', difficulty: 'easy', points: 10 },

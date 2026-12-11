@@ -1,6 +1,5 @@
 import {
   Search,
-  Skull,
   HelpCircle,
   BookOpen,
   Brain,
@@ -29,11 +28,12 @@ import {
 } from "lucide-react";
 
 export const gamesCatalog = [
+  { id: "quiz-bomba", name: "Quiz Bomba", emoji: "💣", icon: Bomb, color: "from-orange-700 to-red-900", desc: "Errou = BOOM! 💥" },
+  { id: "forca", name: "Jogo da Baleia", emoji: "🐋", icon: Waves, color: "from-teal-600 to-teal-800", desc: "Ajude Jonas a descobrir a palavra" },
   { id: "caca-palavras", name: "Caça-Palavras", emoji: "🔍", icon: Search, color: "from-blue-600 to-blue-800", desc: "Encontre palavras bíblicas" },
-  { id: "forca", name: "Jogo da Forca", emoji: "🐋", icon: Skull, color: "from-teal-600 to-teal-800", desc: "Adivinhe a palavra" },
-  { id: "quem-sou-eu", name: "Quem Sou Eu?", emoji: "🤔", icon: HelpCircle, color: "from-amber-600 to-amber-800", desc: "Adivinhe o personagem" },
   { id: "quiz", name: "Quiz Bíblico", emoji: "📖", icon: BookOpen, color: "from-purple-600 to-purple-800", desc: "Teste seu conhecimento" },
   { id: "memoria", name: "Jogo da Memória", emoji: "🧠", icon: Brain, color: "from-rose-600 to-rose-800", desc: "Encontre os pares" },
+  { id: "quem-sou-eu", name: "Quem Sou Eu?", emoji: "🤔", icon: HelpCircle, color: "from-amber-600 to-amber-800", desc: "Adivinhe o personagem" },
   { id: "complete-versiculo", name: "Complete o Versículo", emoji: "✍️", icon: Puzzle, color: "from-green-600 to-green-800", desc: "Complete a passagem" },
   { id: "ordem-cronologica", name: "Ordem Cronológica", emoji: "⏳", icon: Clock, color: "from-orange-600 to-orange-800", desc: "Ordene os eventos" },
   { id: "verdadeiro-falso", name: "Verdadeiro ou Falso", emoji: "✅", icon: CheckCircle, color: "from-indigo-600 to-indigo-800", desc: "Julgue as afirmações" },
@@ -49,7 +49,6 @@ export const gamesCatalog = [
   { id: "batalha-biblica", name: "Batalha Bíblica", emoji: "⚔️", icon: Swords, color: "from-red-700 to-rose-900", desc: "Combate por turnos épico!" },
   { id: "fuga-egito", name: "Fuga do Egito", emoji: "🏃", icon: PersonStanding, color: "from-amber-700 to-orange-900", desc: "Corra e desvie do Faraó!" },
   { id: "arca-noe", name: "Arca de Noé", emoji: "🚢", icon: Ship, color: "from-cyan-700 to-blue-900", desc: "Salve os animais a tempo!" },
-  { id: "quiz-bomba", name: "Quiz Bomba", emoji: "💣", icon: Bomb, color: "from-orange-700 to-red-900", desc: "Errou = BOOM! 💥" },
   { id: "funda-davi", name: "Funda de Davi", emoji: "🪨", icon: Target, color: "from-stone-600 to-stone-800", desc: "Acerte os inimigos!" },
   { id: "travessia-mar", name: "Travessia do Mar", emoji: "🌊", icon: Waves, color: "from-blue-700 to-indigo-900", desc: "Atravesse o Mar Vermelho!" },
   { id: "muralhas-jerico", name: "Muralhas de Jericó", emoji: "🏰", icon: Castle, color: "from-amber-800 to-yellow-900", desc: "Repita e destrua!" },
@@ -59,3 +58,4 @@ export const gamesCatalog = [
 ] as const;
 
 export type NewGameId = (typeof gamesCatalog)[number]["id"];
+export const challengeGameIds: ReadonlySet<NewGameId> = new Set(["quiz-bomba", "quiz", "memoria"]);

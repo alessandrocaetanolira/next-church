@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { gamesCatalog } from "@/features/new-games/catalog";
+import { Swords } from "lucide-react";
+import { challengeGameIds, gamesCatalog } from "@/features/new-games/catalog";
 import { GameChallengesButton } from '@/features/game-challenges/GameChallengesDrawer';
 
 export function GamesHome() {
@@ -25,10 +26,11 @@ export function GamesHome() {
           {gamesCatalog.map((game, index) => (
             <button
               key={game.id}
-              onClick={() => router.push(`/jogos-novos/${game.id}`)}
-              className="game-card animate-fade-in flex flex-col gap-2 text-left"
+              onClick={() => router.push(game.id === 'quiz' ? '/quiz' : `/jogos-novos/${game.id}`)}
+              className="game-card relative animate-fade-in flex flex-col gap-2 text-left"
               style={{ animationDelay: `${index * 50}ms`, animationFillMode: "both" }}
             >
+              {challengeGameIds.has(game.id) ? <span role="img" aria-label="Permite desafio online" title="Permite desafio online" className="absolute right-3 top-3 rounded-md border border-primary/20 bg-primary/10 p-1.5 text-primary"><Swords aria-hidden="true" className="h-4 w-4" /></span> : null}
               <div className={`flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br ${game.color} text-xl`}>
                 {game.emoji}
               </div>

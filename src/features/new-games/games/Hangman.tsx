@@ -82,7 +82,7 @@ const HangmanGame = () => {
   };
 
   return (
-    <GameLayout title="Jogo da Forca" emoji="🐋">
+    <GameLayout title="Jogo da Baleia" emoji="🐋">
       <WhaleJonah errors={errors} />
 
       <p className="text-center text-sm text-muted-foreground mt-2 mb-4 italic">"{current.hint}"</p>

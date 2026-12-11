@@ -1,10 +1,15 @@
 import { ValidationError } from '@/lib/http/errors';
+import { initialQuizQuestions } from '@/lib/db-seeds';
 import { QuizRepository } from './quiz.repository';
 
 export class QuizService {
   constructor(private readonly repository: QuizRepository) {}
 
-  listQuestions() { return this.repository.listQuestions(); }
+  async listQuestions() {
+    await this.repository.ensureSeedQuestions(initialQuizQuestions);
+    const questions = await this.repository.listQuestions();
+    return questions.map((question) => ({ ...question, options: this.parseOptions(question.options) }));
+  }
 
   async listAttempts() { return (await this.repository.listAttempts()).map((attempt) => this.serializeAttempt(attempt)); }
 
@@ -23,5 +28,14 @@ export class QuizService {
 
   private serializeAttempt(attempt: { completedAt: Date; createdAt: Date; updatedAt: Date; deletedAt: Date | null; [key: string]: unknown }) {
     return { ...attempt, completedAt: attempt.completedAt.toISOString(), createdAt: attempt.createdAt.toISOString(), updatedAt: attempt.updatedAt.toISOString(), deletedAt: attempt.deletedAt?.toISOString() ?? null };
+  }
+
+  private parseOptions(options: string) {
+    try {
+      const parsed: unknown = JSON.parse(options);
+      return Array.isArray(parsed) && parsed.every((item) => typeof item === 'string') ? parsed : [];
+    } catch {
+      return [];
+    }
   }
 }

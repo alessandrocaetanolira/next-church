@@ -11,11 +11,11 @@ import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
-import { db, seedQuizQuestions, type QuizQuestion } from '@/lib/db';
+import { db, getQuizQuestionsForTenant, seedQuizQuestions, syncQuizQuestions, type QuizQuestion } from '@/lib/db';
 import { Trophy, Star, Zap, CheckCircle2, XCircle, RotateCcw, Medal, Crown, Award, Flame, TrendingUp, Swords, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { createQuizAttempt, listQuizAttempts, type QuizAttempt } from '@/services/quiz/quiz-api';
+import { createQuizAttempt, listQuizAttempts, listQuizQuestions, type QuizAttempt } from '@/services/quiz/quiz-api';
 import { acceptGameChallenge, cancelGameChallenge, createQuizChallengeInvite, declineGameChallenge, getGameChallenge, listQuizChallengeInvitees, openGameChallengeStream, playGameChallenge, shareGameChallengeResult, type GameChallenge, type QuizChallengeInvitee } from '@/services/game-challenges/game-challenges-api';
 import { WebPageLayout } from '@/components/shared/web';
 import { didWinChallenge, useWinnerSound } from '@/features/new-games/hooks/use-winner-sound';
@@ -26,10 +26,12 @@ export default function QuizPage() {
   const { data: session } = useSession();
   const user = session?.user;
   const userEmail = user?.email;
+  const tenantId = user?.tenantId ?? '';
   const setPageTitle = useUIStore((state) => state.setPageTitle);
 
   const [gameState, setGameState] = useState<'menu' | 'playing' | 'result'>('menu');
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [questionsReady, setQuestionsReady] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [score, setScore] = useState(0);
@@ -43,7 +45,7 @@ export default function QuizPage() {
   const [selectedChallengeInvitee, setSelectedChallengeInvitee] = useState<QuizChallengeInvitee | null>(null);
   const [challengeLoading, setChallengeLoading] = useState(false);
   const [challengeSending, setChallengeSending] = useState(false);
-  const [challengeAvailabilityKnown, setChallengeAvailabilityKnown] = useState(false);
+  const [challengeLoadError, setChallengeLoadError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [onlineChallenge, setOnlineChallenge] = useState<GameChallenge | null>(null);
   const [onlineChallengeId, setOnlineChallengeId] = useState<string | null>(null);
@@ -53,8 +55,32 @@ export default function QuizPage() {
 
   useEffect(() => {
     setPageTitle('Quiz Bíblico');
-    seedQuizQuestions();
-  }, [setPageTitle]);
+    let active = true;
+    const refreshFromServer = async () => {
+      try {
+        const remoteQuestions = await listQuizQuestions();
+        if (active && tenantId) await syncQuizQuestions(remoteQuestions, tenantId);
+      } catch {
+        // O cache local mantém o quiz jogável sem conexão ou sem resposta da API.
+      }
+    };
+    const loadQuestions = async () => {
+      try {
+        await seedQuizQuestions();
+      } catch {
+        // O banco local pode estar temporariamente indisponível; tentamos o servidor mesmo assim.
+      } finally {
+        if (active) setQuestionsReady(true);
+      }
+      await refreshFromServer();
+    };
+    void loadQuestions();
+    window.addEventListener('online', refreshFromServer);
+    return () => {
+      active = false;
+      window.removeEventListener('online', refreshFromServer);
+    };
+  }, [setPageTitle, tenantId]);
 
   useEffect(() => {
     const challengeId = new URLSearchParams(window.location.search).get('challenge');
@@ -73,6 +99,10 @@ export default function QuizPage() {
       // que conhece o tabuleiro e as jogadas de memória.
       if (challenge.gameType === 'memory') {
         router.replace(`/jogos-novos/memoria?challenge=${encodeURIComponent(onlineChallengeId)}`);
+        return;
+      }
+      if (challenge.gameType === 'quiz-bomba') {
+        router.replace(`/jogos-novos/quiz-bomba?challenge=${encodeURIComponent(onlineChallengeId)}`);
         return;
       }
       setOnlineChallenge(challenge);
@@ -105,7 +135,8 @@ export default function QuizPage() {
     if (!onlineChallenge || onlineChallenge.currentTurnEmail?.toLowerCase() !== userEmail?.toLowerCase() || onlineAnswer !== null) return;
     setOnlineAnswer(answerIndex);
     try {
-      await playGameChallenge(onlineChallenge.id, { answerIndex, version: onlineChallenge.stateVersion ?? 0 });
+      const move = await playGameChallenge(onlineChallenge.id, { answerIndex, version: onlineChallenge.stateVersion ?? 0 });
+      if (move.correct) playConfirmationSound();
       // O SSE normalmente atualiza a tela. Esta leitura evita que uma conexão
       // lenta deixe o jogador preso no estado anterior enquanto o evento chega.
       const refreshed = await getGameChallenge(onlineChallenge.id);
@@ -133,14 +164,6 @@ export default function QuizPage() {
   useEffect(() => {
     void loadAttempts();
   }, [loadAttempts]);
-
-  useEffect(() => {
-    if (!userEmail) return;
-    void listQuizChallengeInvitees()
-      .then((invitees) => setChallengeInvitees(Array.isArray(invitees) ? invitees : []))
-      .catch(() => setChallengeInvitees([]))
-      .finally(() => setChallengeAvailabilityKnown(true));
-  }, [userEmail]);
 
   const userAttempts = useMemo(
     () => (userEmail ? attempts.filter((attempt) => attempt.userId === userEmail) : []),
@@ -193,15 +216,17 @@ export default function QuizPage() {
   const openChallengeDrawer = async () => {
     setChallengeDrawerOpen(true);
     setChallengeLoading(true);
+    setChallengeLoadError(null);
     setSelectedChallengeInvitee(null);
     try {
       const invitees = await listQuizChallengeInvitees();
       setChallengeInvitees(Array.isArray(invitees) ? invitees : []);
-    } catch {
+    } catch (error) {
       setChallengeInvitees([]);
-      toast.error('Não foi possível carregar os membros disponíveis para o desafio.');
+      const message = error instanceof Error ? error.message : 'Não foi possível carregar os participantes.';
+      setChallengeLoadError(message);
+      toast.error(message);
     } finally {
-      setChallengeAvailabilityKnown(true);
       setChallengeLoading(false);
     }
   };
@@ -223,7 +248,8 @@ export default function QuizPage() {
   };
 
   const startGame = useCallback(async () => {
-    let allQ = await db.quizQuestions.toArray();
+    if (!questionsReady) return;
+    let allQ = getQuizQuestionsForTenant(await db.quizQuestions.toArray(), tenantId);
     if (difficulty !== 'all') allQ = allQ.filter(q => q.difficulty === difficulty);
     if (category !== 'all') allQ = allQ.filter(q => q.category === category);
     
@@ -241,7 +267,7 @@ export default function QuizPage() {
     setShowAnswer(false);
     setStreak(0);
     setGameState('playing');
-  }, [difficulty, category]);
+  }, [difficulty, category, tenantId, questionsReady]);
 
   const handleAnswer = (index: number) => {
     if (showAnswer) return;
@@ -249,6 +275,7 @@ export default function QuizPage() {
     setShowAnswer(true);
     const q = questions[currentIndex];
     if (index === q.correctIndex) {
+      playConfirmationSound();
       const streakBonus = streak >= 3 ? Math.floor(q.points * 0.5) : 0;
       setScore(s => s + q.points + streakBonus);
       setCorrectCount(c => c + 1);
@@ -378,12 +405,12 @@ export default function QuizPage() {
                 </div>
 
                 <div className="flex gap-2">
-                  <Button className="flex-1" size="lg" onClick={startGame}>
-                    <Zap className="w-5 h-5 mr-2" /> Jogar
+                  <Button className="flex-1" size="lg" disabled={!questionsReady} onClick={startGame}>
+                    <Zap className="w-5 h-5 mr-2" /> {questionsReady ? 'Jogar' : 'Carregando...'}
                   </Button>
-                  {challengeAvailabilityKnown && challengeInvitees.length > 0 ? <Button variant="outline" size="lg" onClick={() => void openChallengeDrawer()}>
+                  <Button variant="outline" size="lg" onClick={() => void openChallengeDrawer()}>
                     <Swords className="w-5 h-5 mr-2" /> Desafiar
-                  </Button> : null}
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -535,7 +562,8 @@ export default function QuizPage() {
           </DrawerHeader>
           <div className="min-h-0 overflow-y-auto p-4">
             {challengeLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Carregando membros...</p> : null}
-            {!challengeLoading && challengeInvitees.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Nenhum outro membro com acesso ao Quiz está disponível.</p> : null}
+            {!challengeLoading && challengeLoadError ? <div className="space-y-3 py-6 text-center"><p className="text-sm text-destructive">Não foi possível carregar os participantes: {challengeLoadError}</p><Button variant="outline" onClick={() => void openChallengeDrawer()}>Tentar novamente</Button></div> : null}
+            {!challengeLoading && !challengeLoadError && challengeInvitees.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Nenhum outro participante com conta ativa, cadastro aprovado e acesso aos jogos está disponível para receber um desafio.</p> : null}
             {!challengeLoading && challengeInvitees.length > 0 ? (
               <div className="space-y-2">
                 {challengeInvitees.map((invitee) => {

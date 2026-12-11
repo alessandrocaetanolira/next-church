@@ -24,10 +24,9 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
   }, [isLoading]);
 
   const isAuthPage = pathname.startsWith("/auth") || pathname.startsWith("/admin/login");
-  const isFullscreenGameRoute = pathname === "/games/caca-palavras";
   // O perfil social já possui um cabeçalho próprio sobre a capa, incluindo o
   // retorno contextual. Montar o Header global duplicaria a navegação.
-  const hideMobileHeader = pathname.startsWith('/bible') || pathname.startsWith('/games') || pathname.startsWith('/jogos-novos') || pathname.startsWith('/perfil/');
+  const hideMobileHeader = pathname.startsWith('/bible') || pathname.startsWith('/jogos-novos') || pathname.startsWith('/perfil/');
   const hideMobileBottomNav = Boolean(getMobileBackTarget(pathname));
 
   if (isLoading && !authFallbackReady && pathname !== "/offline") {
@@ -38,15 +37,6 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
     return (
       <main className="min-h-screen bg-background">
         {authFallbackReady && <div className="border-b border-warning/20 bg-warning/10 px-4 py-2 text-center text-xs text-muted-foreground">Modo offline: exibindo dados salvos neste dispositivo.</div>}
-        {children}
-        <Toaster position="top-center" />
-      </main>
-    );
-  }
-
-  if (isFullscreenGameRoute) {
-    return (
-      <main className="min-h-screen overflow-hidden bg-background overscroll-none">
         {children}
         <Toaster position="top-center" />
       </main>

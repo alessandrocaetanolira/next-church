@@ -1,5 +1,17 @@
 import { apiRequest } from '@/services/api/client';
 
+export type QuizQuestionRecord = {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  category: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  points: number;
+};
+
+export function listQuizQuestions() { return apiRequest<QuizQuestionRecord[]>('/api/quiz', { cache: 'no-store' }); }
+
 export type QuizAttempt = {
   id: string;
   userId: string;

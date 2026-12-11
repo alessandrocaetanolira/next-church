@@ -5,6 +5,7 @@ import { GameChallengesRepository } from './game-challenges.repository';
 import { publishGameEvent } from '@/infra/sse/game-sse-broker';
 import type { FeedService } from '@/server/feed/feed.service';
 import { createMemoryChallengeBoard } from '@/lib/games/memory-card-catalog';
+import { BOMB_QUIZ_QUESTION_COUNT, BOMB_QUIZ_TURN_SECONDS } from '@/lib/games/bomb-quiz-rules';
 
 const QUIZ_INVITE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1_000;
 
@@ -68,7 +69,9 @@ export class GameChallengesService {
         // aparentava ficar aguardando indefinidamente.
         href: gameType === 'memory'
           ? `/jogos-novos/memoria?challenge=${encodeURIComponent(challenge.id)}`
-          : `/quiz?challenge=${encodeURIComponent(challenge.id)}&game=${encodeURIComponent(gameType)}`,
+          : gameType === 'quiz-bomba'
+            ? `/jogos-novos/quiz-bomba?challenge=${encodeURIComponent(challenge.id)}`
+            : `/quiz?challenge=${encodeURIComponent(challenge.id)}&game=${encodeURIComponent(gameType)}`,
         sourceType: 'gameChallenge',
         sourceId: challenge.id,
       },
@@ -96,6 +99,10 @@ export class GameChallengesService {
       questionOrder: undefined,
       scores: JSON.parse(challenge.scores || '{}'),
       currentQuestionData: question ? { question: question.question, options: JSON.parse(question.options), points: question.points } : null,
+      serverNow: new Date().toISOString(),
+      turnExpiresAt: challenge.gameType === 'quiz-bomba' && challenge.status === 'active'
+        ? this.getBombTurnExpiresAt(challenge)
+        : null,
       memoryState: challenge.gameType === 'memory' ? {
         cards: (JSON.parse(challenge.memoryBoard || '[]') as Array<{ id: string } | string>).map((card, index) => ({ index, id: typeof card === 'string' ? card : card.id })),
         matched: JSON.parse(challenge.memoryMatched || '[]'),
@@ -108,8 +115,14 @@ export class GameChallengesService {
     const current = await this.get(id, emailAddress);
     if (current.status !== 'pending') throw new ConflictError('Este convite não está mais pendente.');
     if (new Date(current.expiresAt).getTime() <= Date.now()) throw new ConflictError('Este convite expirou.');
-    const questions = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(`SELECT id FROM "QuizQuestion" WHERE deletedAt IS NULL ORDER BY RANDOM() LIMIT 10`);
-    if (current.gameType !== 'memory' && questions.length < 1) throw new ValidationError('Não há perguntas disponíveis para iniciar o desafio.');
+    if (current.gameType !== 'memory') await this.repository.ensureQuizQuestions?.();
+    const questionLimit = current.gameType === 'quiz-bomba' ? BOMB_QUIZ_QUESTION_COUNT : 10;
+    const questions = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(`SELECT id FROM "QuizQuestion" WHERE deletedAt IS NULL ORDER BY RANDOM() LIMIT ${questionLimit}`);
+    if (current.gameType !== 'memory' && questions.length < (current.gameType === 'quiz-bomba' ? BOMB_QUIZ_QUESTION_COUNT : 1)) {
+      throw new ValidationError(current.gameType === 'quiz-bomba'
+        ? `São necessárias pelo menos ${BOMB_QUIZ_QUESTION_COUNT} perguntas cadastradas para iniciar o Quiz Bomba.`
+        : 'Não há perguntas disponíveis para iniciar o desafio.');
+    }
     // The shuffled card IDs are part of the match state and are persisted once
     // at acceptance. Neither participant creates a local board.
     const memoryBoard = current.gameType === 'memory' ? createMemoryChallengeBoard() : [];
@@ -138,6 +151,11 @@ export class GameChallengesService {
     const playerEmail = email(emailAddress);
     const challenge = await this.get(id, playerEmail);
     if (challenge.status !== 'active') throw new ConflictError('A partida não está ativa.');
+    if (challenge.gameType === 'quiz-bomba') {
+      const body = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+      if (body.action === 'timeout') return this.expireBombTurn(challenge, playerEmail, body);
+      return this.answerBombQuestion(challenge, playerEmail, body);
+    }
     if (challenge.currentTurnEmail?.toLowerCase() !== playerEmail) throw new ConflictError('Aguarde a vez do outro jogador.');
     if (challenge.gameType === 'memory') return this.memoryMove(challenge, playerEmail, input);
     const body = input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -164,6 +182,90 @@ export class GameChallengesService {
       publishGameEvent({ tenantId: this.tenantId, challengeId: id, userEmail: recipient, type: 'challenge.updated', payload: { ...result, snapshot } });
     }
     return { ...result, correct, points: correct ? question.points : 0, nextVersion: result.version };
+  }
+
+  private async answerBombQuestion(challenge: Awaited<ReturnType<GameChallengesService['get']>>, playerEmail: string, body: Record<string, unknown>) {
+    if (challenge.currentTurnEmail?.toLowerCase() !== playerEmail) throw new ConflictError('Aguarde a vez do outro jogador.');
+    const expectedVersion = Number(body.version);
+    const answerIndex = Number(body.answerIndex);
+    const ids = JSON.parse(challenge.questionOrder || '[]') as string[];
+    const questionIndex = challenge.currentQuestion;
+    const questionId = ids[questionIndex];
+    if (!questionId || !Number.isInteger(answerIndex) || !Number.isInteger(expectedVersion)) throw new ValidationError('Jogada inválida.');
+    const startedAt = challenge.lastMoveAt ?? challenge.startedAt;
+    if (!startedAt) throw new ConflictError('O cronômetro desta jogada não está disponível.');
+    if (Date.now() - new Date(startedAt).getTime() >= BOMB_QUIZ_TURN_SECONDS * 1000) {
+      return this.finishBombTurn(challenge, playerEmail, expectedVersion, -1, false, 0, true);
+    }
+
+    const [question] = await this.repository.getQuestions([questionId]);
+    if (!question) throw new NotFoundError('Pergunta da partida não encontrada.');
+    const options = JSON.parse(question.options) as unknown[];
+    if (answerIndex < 0 || answerIndex >= options.length) throw new ValidationError('Resposta inválida.');
+    const correct = answerIndex === Number(question.correctIndex);
+    const points = correct ? Math.max(0, Number(question.points) || 0) : 0;
+    return this.finishBombTurn(challenge, playerEmail, expectedVersion, answerIndex, correct, points, false);
+  }
+
+  private async expireBombTurn(challenge: Awaited<ReturnType<GameChallengesService['get']>>, requesterEmail: string, body: Record<string, unknown>) {
+    const expectedVersion = Number(body.version);
+    const currentTurn = challenge.currentTurnEmail?.toLowerCase();
+    if (!currentTurn || !Number.isInteger(expectedVersion)) throw new ValidationError('Jogada inválida.');
+    if (![challenge.challengerUserEmail, challenge.opponentUserEmail].some((value) => value.toLowerCase() === requesterEmail)) {
+      throw new NotFoundError('Desafio não encontrado.');
+    }
+    const startedAt = challenge.lastMoveAt ?? challenge.startedAt;
+    if (!startedAt || Date.now() - new Date(startedAt).getTime() < BOMB_QUIZ_TURN_SECONDS * 1000) {
+      throw new ConflictError('O tempo desta jogada ainda não acabou.');
+    }
+    return this.finishBombTurn(challenge, currentTurn, expectedVersion, -1, false, 0, true);
+  }
+
+  private async finishBombTurn(
+    challenge: Awaited<ReturnType<GameChallengesService['get']>>,
+    playerEmail: string,
+    expectedVersion: number,
+    answerIndex: number,
+    correct: boolean,
+    points: number,
+    timedOut: boolean,
+  ) {
+    const questionIndex = challenge.currentQuestion;
+    const scores = JSON.parse(challenge.scores || '{}') as Record<string, number>;
+    if (correct) scores[playerEmail] = (scores[playerEmail] ?? 0) + points;
+    const other = email(challenge.challengerUserEmail) === playerEmail ? email(challenge.opponentUserEmail) : email(challenge.challengerUserEmail);
+    const questionCount = (JSON.parse(challenge.questionOrder || '[]') as string[]).length;
+    const complete = !correct || questionIndex + 1 >= questionCount;
+    const winnerEmail = complete ? (correct ? winner(scores, playerEmail, other) : other) : null;
+    const result = await this.repository.applyMove({
+      id: challenge.id,
+      email: playerEmail,
+      expectedVersion,
+      answerIndex,
+      questionIndex,
+      correct,
+      points,
+      scores,
+      nextTurn: complete ? playerEmail : other,
+      complete,
+      winnerEmail,
+      completedGameScores: complete ? [
+        { runId: `game-challenge-${challenge.id}-challenger`, userId: challenge.challengerUserEmail, userName: challenge.challengerName, score: scores[email(challenge.challengerUserEmail)] ?? 0 },
+        { runId: `game-challenge-${challenge.id}-opponent`, userId: challenge.opponentUserEmail, userName: challenge.opponentName, score: scores[email(challenge.opponentUserEmail)] ?? 0 },
+      ] : undefined,
+    });
+    if (!result) throw new ConflictError('A partida foi alterada. Atualize o estado e tente novamente.');
+    const snapshot = await this.publicSnapshot(challenge.id, playerEmail);
+    for (const recipient of [challenge.challengerUserEmail, challenge.opponentUserEmail]) {
+      publishGameEvent({ tenantId: this.tenantId, challengeId: challenge.id, userEmail: recipient, type: 'challenge.updated', payload: { ...result, snapshot } });
+    }
+    return { ...result, correct, points, timedOut, nextVersion: result.version };
+  }
+
+  private getBombTurnExpiresAt(challenge: Awaited<ReturnType<GameChallengesService['get']>>) {
+    const startedAt = challenge.lastMoveAt ?? challenge.startedAt;
+    if (!startedAt) return null;
+    return new Date(new Date(startedAt).getTime() + BOMB_QUIZ_TURN_SECONDS * 1000).toISOString();
   }
 
   private async memoryMove(challenge: Awaited<ReturnType<GameChallengesService['get']>>, playerEmail: string, input: unknown) {

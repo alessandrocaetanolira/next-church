@@ -1,17 +1,23 @@
 import type { PrismaClient as TenantPrismaClient } from '@/generated/prisma-tenant';
 import { generateId } from '@/lib/id';
+import { initialQuizQuestions } from '@/lib/db-seeds';
+import { QuizRepository } from '@/server/quiz/quiz.repository';
 
 export type ChallengeInvitee = { email: string; name: string; avatarUrl: string | null };
 export type ChallengeSnapshot = {
   id: string; gameType: string; status: string; challengerUserEmail: string; challengerName: string;
   opponentUserEmail: string; opponentName: string; expiresAt: Date; acceptedAt: Date | null;
-  completedAt: Date | null; startedAt: Date | null; currentTurnEmail: string | null; stateVersion: number;
+  completedAt: Date | null; startedAt: Date | null; lastMoveAt: Date | null; currentTurnEmail: string | null; stateVersion: number;
   moveSequence: number; currentQuestion: number; questionOrder: string; scores: string; winnerEmail: string | null;
   memoryBoard: string; memoryMatched: string; memoryFirstIndex: number | null; memorySecondIndex: number | null;
 };
 
 export class GameChallengesRepository {
   constructor(private readonly prisma: TenantPrismaClient) {}
+
+  ensureQuizQuestions() {
+    return new QuizRepository(this.prisma).ensureSeedQuestions(initialQuizQuestions);
+  }
 
   async listQuizInvitees(excludedEmail: string) {
     return this.prisma.$queryRawUnsafe<ChallengeInvitee[]>(`
@@ -32,7 +38,7 @@ export class GameChallengesRepository {
   async findPending(gameType: string, challengerEmail: string, opponentEmail: string) {
     const [challenge] = await this.prisma.$queryRawUnsafe<ChallengeSnapshot[]>(`
       SELECT id, gameType, status, challengerUserEmail, challengerName, opponentUserEmail, opponentName,
-        expiresAt, acceptedAt, completedAt, startedAt, currentTurnEmail, stateVersion, moveSequence,
+        expiresAt, acceptedAt, completedAt, startedAt, lastMoveAt, currentTurnEmail, stateVersion, moveSequence,
         currentQuestion, questionOrder, scores, winnerEmail, memoryBoard, memoryMatched, memoryFirstIndex, memorySecondIndex
       FROM "GameChallenge" WHERE gameType = ? AND status = 'pending' AND challengerUserEmail = ?
         AND opponentUserEmail = ? AND deletedAt IS NULL AND datetime(expiresAt) > datetime('now') LIMIT 1
@@ -53,7 +59,7 @@ export class GameChallengesRepository {
   async getForParticipant(id: string, participantEmail: string) {
     const [challenge] = await this.prisma.$queryRawUnsafe<ChallengeSnapshot[]>(`
       SELECT id, gameType, status, challengerUserEmail, challengerName, opponentUserEmail, opponentName,
-        expiresAt, acceptedAt, completedAt, startedAt, currentTurnEmail, stateVersion, moveSequence,
+        expiresAt, acceptedAt, completedAt, startedAt, lastMoveAt, currentTurnEmail, stateVersion, moveSequence,
         currentQuestion, questionOrder, scores, winnerEmail, memoryBoard, memoryMatched, memoryFirstIndex, memorySecondIndex
       FROM "GameChallenge" WHERE id = ? AND deletedAt IS NULL
         AND (lower(challengerUserEmail) = lower(?) OR lower(opponentUserEmail) = lower(?)) LIMIT 1
@@ -64,7 +70,7 @@ export class GameChallengesRepository {
   async listForParticipant(participantEmail: string) {
     return this.prisma.$queryRawUnsafe<ChallengeSnapshot[]>(`
       SELECT id, gameType, status, challengerUserEmail, challengerName, opponentUserEmail, opponentName,
-        expiresAt, acceptedAt, completedAt, startedAt, currentTurnEmail, stateVersion, moveSequence,
+        expiresAt, acceptedAt, completedAt, startedAt, lastMoveAt, currentTurnEmail, stateVersion, moveSequence,
         currentQuestion, questionOrder, scores, winnerEmail, memoryBoard, memoryMatched, memoryFirstIndex, memorySecondIndex
       FROM "GameChallenge" WHERE deletedAt IS NULL
         AND (lower(challengerUserEmail) = lower(?) OR lower(opponentUserEmail) = lower(?)) ORDER BY createdAt DESC
@@ -77,7 +83,7 @@ export class GameChallengesRepository {
       UPDATE "GameChallenge" SET status='active', acceptedAt=?, startedAt=?, updatedAt=?, currentTurnEmail=challengerUserEmail,
         questionOrder=?, scores=?, memoryBoard=? WHERE id=? AND status='pending' AND deletedAt IS NULL AND lower(opponentUserEmail)=lower(?)
       RETURNING id, gameType, status, challengerUserEmail, challengerName, opponentUserEmail, opponentName,
-        expiresAt, acceptedAt, completedAt, startedAt, currentTurnEmail, stateVersion, moveSequence,
+        expiresAt, acceptedAt, completedAt, startedAt, lastMoveAt, currentTurnEmail, stateVersion, moveSequence,
         currentQuestion, questionOrder, scores, winnerEmail, memoryBoard, memoryMatched, memoryFirstIndex, memorySecondIndex
     `, now, now, now, JSON.stringify(questionOrder), JSON.stringify({}), JSON.stringify(memoryBoard), id, participantEmail);
     return challenge ?? null;
@@ -94,13 +100,26 @@ export class GameChallengesRepository {
     return this.prisma.$queryRawUnsafe<Array<{ id: string; question: string; options: string; correctIndex: number; points: number }>>(`SELECT id, question, options, correctIndex, points FROM "QuizQuestion" WHERE deletedAt IS NULL AND id IN (${placeholders})`, ...ids);
   }
 
-  async applyMove(input: { id: string; email: string; expectedVersion: number; answerIndex: number; questionIndex: number; correct: boolean; points: number; scores: Record<string, number>; nextTurn: string; complete: boolean; winnerEmail: string | null }) {
+  async applyMove(input: {
+    id: string; email: string; expectedVersion: number; answerIndex: number; questionIndex: number;
+    correct: boolean; points: number; scores: Record<string, number>; nextTurn: string;
+    complete: boolean; winnerEmail: string | null;
+    completedGameScores?: Array<{ runId: string; userId: string; userName: string; score: number }>;
+  }) {
     const now = new Date().toISOString();
     return this.prisma.$transaction(async (tx) => {
       const sequence = input.expectedVersion + 1;
       const updated = await tx.$executeRawUnsafe(`UPDATE "GameChallenge" SET stateVersion=stateVersion+1, moveSequence=?, currentQuestion=?, currentTurnEmail=?, scores=?, lastMoveAt=?, status=?, completedAt=?, winnerEmail=?, updatedAt=? WHERE id=? AND status='active' AND stateVersion=? AND currentTurnEmail IS NOT NULL`, sequence, input.questionIndex + 1, input.nextTurn, JSON.stringify(input.scores), now, input.complete ? 'completed' : 'active', input.complete ? now : null, input.winnerEmail, now, input.id, input.expectedVersion);
       if (updated !== 1) return null;
       await tx.$executeRawUnsafe(`INSERT INTO "GameChallengeMove" (id, challengeId, sequence, playerEmail, questionIndex, answerIndex, correct, points, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, generateId(), input.id, sequence, input.email, input.questionIndex, input.answerIndex, input.correct ? 1 : 0, input.points, now);
+      for (const score of input.completedGameScores ?? []) {
+        await tx.$executeRawUnsafe(
+          `INSERT INTO "GameScore" (id, runId, userId, userName, gameId, score, completedAt, createdAt, updatedAt, deletedAt)
+           VALUES (?, ?, ?, ?, 'quiz-bomba', ?, ?, ?, ?, NULL)
+           ON CONFLICT(runId) DO NOTHING`,
+          generateId(), score.runId, score.userId, score.userName, score.score, now, now, now,
+        );
+      }
       return { sequence, version: sequence, complete: input.complete };
     });
   }

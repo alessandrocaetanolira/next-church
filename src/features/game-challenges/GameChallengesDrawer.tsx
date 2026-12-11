@@ -15,6 +15,8 @@ import { playConfirmationSound } from '@/lib/notification-sound';
 const gameLabel = (gameType: string) => gameType === 'memory' ? 'Memória' : gameType === 'quiz-bomba' ? 'Quiz Bomba' : 'Quiz Bíblico';
 const gameHref = (challenge: GameChallenge) => challenge.gameType === 'memory'
   ? `/jogos-novos/memoria?challenge=${encodeURIComponent(challenge.id)}`
+  : challenge.gameType === 'quiz-bomba'
+    ? `/jogos-novos/quiz-bomba?challenge=${encodeURIComponent(challenge.id)}`
   : `/quiz?challenge=${encodeURIComponent(challenge.id)}&game=${encodeURIComponent(challenge.gameType)}`;
 
 function PendingChallengesDrawer({ onClose }: { onClose: () => void }) {
@@ -81,13 +83,16 @@ function PendingChallengesDrawer({ onClose }: { onClose: () => void }) {
       </DrawerHeader>
       <div className="space-y-3 px-4 pb-6">
         {loading ? <p className="py-8 text-center text-sm text-muted-foreground">Carregando desafios...</p> : null}
-        {!loading && challenges.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Sem desafios pendentes.</p> : null}
+        {!loading && challenges.length === 0 ? <p className="py-5 text-center text-sm text-muted-foreground">Sem desafios pendentes. Você pode iniciar uma partida de Quiz Bíblico e convidar alguém.</p> : null}
         {!loading ? challenges.map((challenge) => {
           const isRecipient = challenge.opponentUserEmail.trim().toLowerCase() === userEmail;
           const otherName = isRecipient ? challenge.challengerName : challenge.opponentName;
           const acting = actingId === challenge.id;
           return <Card key={challenge.id} className="border-primary/30 bg-primary/5"><CardContent className="space-y-3 p-4"><div><p className="font-semibold">{isRecipient ? `${otherName} desafiou você` : `Convite enviado para ${otherName}`}</p><p className="text-sm text-muted-foreground">{gameLabel(challenge.gameType)} · {isRecipient ? 'Aceite para iniciar a partida.' : 'Aguardando aceite do participante.'}</p></div>{isRecipient ? <div className="flex gap-2"><Button size="sm" disabled={acting} onClick={() => void accept(challenge)}>{acting ? 'Aceitando...' : 'Aceitar'}</Button><Button size="sm" variant="outline" disabled={acting} onClick={() => void dismiss(challenge, 'decline')}>Recusar</Button></div> : <Button size="sm" variant="outline" disabled={acting} onClick={() => void dismiss(challenge, 'cancel')}>Cancelar convite</Button>}</CardContent></Card>;
         }) : null}
+        <Button type="button" className="w-full" onClick={() => { onClose(); router.push('/quiz'); }}>
+          <Swords className="h-4 w-4" /> Desafiar alguém no Quiz Bíblico
+        </Button>
       </div>
     </>
   );
