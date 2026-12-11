@@ -7,6 +7,7 @@ import {
   Calendar,
   Car,
   CreditCard,
+  BarChart3,
   Gamepad2,
   Heart,
   Layers,
@@ -30,6 +31,7 @@ export type WebNavigationItem = {
   platformAdminOnly?: boolean;
   disabled?: boolean;
   disabledReason?: string;
+  requiresCanteenSales?: boolean;
 };
 
 export type WebNavigationGroup = {
@@ -64,7 +66,10 @@ export const WEB_NAVIGATION: WebNavigationGroup[] = [
   {
     id: "canteen",
     label: "Cantina",
-    items: [{ to: "/cantina", icon: ShoppingCart, label: "Cantina", module: "canteen" }],
+    items: [
+      { to: "/cantina", icon: ShoppingCart, label: "Cantina", module: "canteen" },
+      { to: "/metricas", icon: BarChart3, label: "Métricas", module: "canteen", requiresCanteenSales: true },
+    ],
   },
   {
     id: "system",

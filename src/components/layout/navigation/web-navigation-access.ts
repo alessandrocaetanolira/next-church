@@ -1,5 +1,6 @@
 import { canSeeModuleEntry, getAccessibleModules, isModulePlanAvailable } from "@/lib/access-control";
 import { WEB_NAVIGATION, type WebNavigationGroup, type WebNavigationItem } from "./web-navigation";
+import { getCanteenAccess } from '@/lib/canteen/access';
 
 type NavigationUser = Parameters<typeof getAccessibleModules>[0];
 
@@ -16,6 +17,7 @@ export function getVisibleWebNavigation(user: NavigationUser): VisibleWebNavigat
     group,
     items: group.items.filter((item) => {
       if (item.platformAdminOnly) return isPlatformAdmin;
+      if (item.requiresCanteenSales && !getCanteenAccess(user).canViewSales) return false;
       if (!item.module) return true;
       return accessibleModules.has(item.module) || canSeeModuleEntry(user, item.module);
     }).map((item) => item.module && !isModulePlanAvailable(user, item.module)

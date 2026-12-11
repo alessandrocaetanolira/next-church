@@ -17,7 +17,7 @@ import { MemberFormEdit } from '@/features/members/forms';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { hasActionPermission } from '@/lib/access-control';
 import { membersApi } from '@/features/members/api/members.api';
-import { permissionOptions } from '@/features/members/components/member-permissions';
+import { getPermissionLabel, MemberPermissionToggles } from '@/features/members/components/member-permissions';
 
 type MemberRole = 'ADMIN' | 'PASTOR' | 'LEADER' | 'CANTEEN' | 'MEMBER';
 
@@ -130,14 +130,6 @@ export default function MemberDetailsPage() {
       void loadMember();
     }
   }, [memberId, loadMember]);
-
-  const togglePermission = (permission: string) => {
-    setAccessPermissions((current) =>
-      current.includes(permission)
-        ? current.filter((item) => item !== permission)
-        : [...current, permission]
-    );
-  };
 
   const handleSaveAccess = async () => {
     if (!member) return;
@@ -276,7 +268,7 @@ export default function MemberDetailsPage() {
               <div className="mt-2 flex flex-wrap gap-2">
                 {member.permissions.length > 0 ? member.permissions.map((permission) => (
                   <Badge key={permission} variant="outline">
-                    {permissionOptions.find((item) => item.id === permission)?.label ?? permission}
+                    {getPermissionLabel(permission)}
                   </Badge>
                 )) : <Badge variant="secondary">Nenhuma permissão extra</Badge>}
               </div>
@@ -332,22 +324,7 @@ export default function MemberDetailsPage() {
 
             <div className="space-y-2">
               <Label>Permissões</Label>
-              <div className="flex flex-wrap gap-2">
-                {permissionOptions.map((permission) => {
-                  const active = accessPermissions.includes(permission.id);
-                  return (
-                    <Button
-                      key={permission.id}
-                      type="button"
-                      variant={active ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => togglePermission(permission.id)}
-                    >
-                      {permission.label}
-                    </Button>
-                  );
-                })}
-              </div>
+              <MemberPermissionToggles permissions={accessPermissions} role={accessRole} onChange={setAccessPermissions} />
             </div>
 
             <div className="space-y-2">

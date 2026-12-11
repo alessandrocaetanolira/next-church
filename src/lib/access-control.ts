@@ -156,6 +156,11 @@ export function canAccessRoute(user: AppUser | null | undefined, pathname: strin
     return canAccessCanteen(user);
   }
 
+  if (pathname === '/metricas' || pathname.startsWith('/metricas/')) {
+    return hasActionPermission(user, 'canteen', 'view')
+      && hasAnyActionPermission(user, 'canteen', ['sell', 'operate', 'manage', 'export']);
+  }
+
   if (pathname.startsWith('/settings')) {
     return hasPermission(user, 'settings');
   }

@@ -17,7 +17,7 @@ import { ProductsManager } from './ProductsManager';
 import { MemberOrdersView } from './MemberOrdersView';
 import { CatalogView } from './CatalogView';
 import { LoyaltySettings } from '@/features/settings/components/LoyaltySettings';
-import { ShoppingCart, ChefHat, Package, Receipt, BellPlus, Award } from 'lucide-react';
+import { ShoppingCart, ChefHat, Package, Receipt, BellPlus, Award, BarChart3 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { db } from '@/lib/db';
@@ -105,6 +105,10 @@ export function CanteenContainer() {
   }, [refreshSales]);
 
   const handleTabChange = (value: string) => {
+    if (value === 'metrics' && canViewSales) {
+      router.push('/metricas');
+      return;
+    }
     if (!operationalTabs.some((tab) => tab === value) && !(value === 'cart' && canUseCart)) return;
 
     const nextTab = value;
@@ -160,6 +164,10 @@ export function CanteenContainer() {
         {canViewSales ? <TabsTrigger value="sales" className="min-w-[84px] shrink-0 gap-1.5 px-3 py-2 text-xs md:min-w-0 md:text-sm">
           <Receipt className="w-4 h-4" />
           <span className="hidden sm:inline">Vendas</span>
+        </TabsTrigger> : null}
+        {canViewSales ? <TabsTrigger value="metrics" className="min-w-[84px] shrink-0 gap-1.5 px-3 py-2 text-xs md:min-w-0 md:text-sm">
+          <BarChart3 className="w-4 h-4" />
+          <span className="hidden sm:inline">Métricas</span>
         </TabsTrigger> : null}
         {canManageCanteen ? <TabsTrigger value="loyalty" className="min-w-[84px] shrink-0 gap-1.5 px-3 py-2 text-xs md:min-w-0 md:text-sm">
           <Award className="w-4 h-4" />

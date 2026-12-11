@@ -64,7 +64,7 @@ function downloadCsv(filename: string, headers: string[], rows: unknown[][]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
-const SALES_HEADERS = ['ID', 'Data', 'Consumidor', 'Pagamento', 'Status', 'Itens', 'Total'];
+const SALES_HEADERS = ['ID', 'Data da compra', 'Hora da compra', 'Consumidor', 'Pagamento', 'Status', 'Itens', 'Total'];
 const PAYMENT_LABELS: Record<string, string> = {
   cash: 'Dinheiro', pix: 'PIX', credit: 'Cartão', fiado: 'Fiado', pending: 'Pendente', cancelled: 'Cancelado',
 };
@@ -72,7 +72,8 @@ const PAYMENT_LABELS: Record<string, string> = {
 function salesReportRows(sales: SalesReportRow[], money: (total: number) => number | string) {
   return sales.map((sale) => [
     sale.id,
-    format(new Date(sale.createdAt), 'dd/MM/yyyy HH:mm'),
+    format(new Date(sale.createdAt), 'dd/MM/yyyy'),
+    format(new Date(sale.createdAt), 'HH:mm'),
     getConsumerLabel({ ...sale, consumerType: sale.consumerType ?? (sale.memberId ? 'MEMBER' : 'UNIDENTIFIED') }),
     PAYMENT_LABELS[sale.paymentMethod] ?? sale.paymentMethod,
     sale.deletedAt ? 'Arquivado' : getStatusLabel(sale.orderStatus),
