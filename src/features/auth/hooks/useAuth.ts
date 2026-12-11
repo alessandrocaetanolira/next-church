@@ -13,7 +13,7 @@ import { useSession, signOut } from "next-auth/react";
 import { useAuthStore } from '@/features/auth/store';
 import { clearCachedSession } from '@/lib/offline-session';
 import { useSessionRefresh } from '@/features/auth/session-refresh';
-import { getLoginUrl } from '@/lib/login-routing';
+import { getLoginUrl, readRememberedTenantLogin, rememberTenantLogin } from '@/lib/login-routing';
 
 /**
  * Interface que define a estrutura de um usuário autenticado.
@@ -101,10 +101,12 @@ export function useAuth() {
     refreshSession: coordinatedRefresh ?? update,
     /** Encerra a sessão e redireciona para a tela de login */
     logout: async () => {
-      const loginUrl = getLoginUrl({ pathname: window.location.pathname, isPlatformAdmin: user?.isPlatformAdmin, tenantSlug: user?.tenantSlug });
+      const tenantSlug = user?.tenantSlug || readRememberedTenantLogin();
+      if (!user?.isPlatformAdmin) rememberTenantLogin(user?.tenantSlug);
+      const loginUrl = getLoginUrl({ pathname: window.location.pathname, isPlatformAdmin: user?.isPlatformAdmin, tenantSlug });
+      await signOut({ redirect: false, redirectTo: loginUrl });
       clearCachedSession();
       useAuthStore.getState().logout();
-      await signOut({ redirect: false });
       window.location.replace(loginUrl);
     },
   };

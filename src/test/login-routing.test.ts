@@ -30,8 +30,20 @@ describe('destino do login', () => {
 
   it('leva uma rota administrativa sem sessão para o login global', async () => {
     runtime.auth.mockResolvedValue(null);
-    const response = await proxy(new NextRequest('https://church.test/admin/tenants'));
+    const response = await proxy(new NextRequest('https://church.test/admin/tenants', {
+      headers: { cookie: 'church-last-tenant-slug=igreja-a' },
+    }));
     expect(response.headers.get('location')).toBe('https://church.test/admin/login');
+  });
+
+  it.each([
+    ['church-last-tenant-slug=igreja-a; church-tenant-slug=igreja-b', '?igreja=igreja-a'],
+    ['church-tenant-slug=igreja-b', '?igreja=igreja-b'],
+    ['church-last-tenant-slug=..%2Fadmin', ''],
+  ])('recupera o login de uma rota protegida sem sessão usando %s', async (cookie, query) => {
+    runtime.auth.mockResolvedValue(null);
+    const response = await proxy(new NextRequest('https://church.test/members', { headers: { cookie } }));
+    expect(response.headers.get('location')).toBe(`https://church.test/auth/login${query}`);
   });
 
   it('mantém a sessão global expirada no contexto administrativo', async () => {

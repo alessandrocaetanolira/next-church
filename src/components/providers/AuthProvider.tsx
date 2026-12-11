@@ -8,7 +8,7 @@ import { useAuthStore } from '@/features/auth/store';
 import { clearCachedSession, readCachedSession, writeCachedSession } from '@/lib/offline-session';
 import { SessionRefreshProvider, useSessionRefresh } from '@/features/auth/session-refresh';
 import { logMobileResume } from '@/lib/mobile-resume-diagnostics';
-import { getLoginUrl, isLoginRoute } from '@/lib/login-routing';
+import { getLoginUrl, isLoginRoute, readRememberedTenantLogin, rememberTenantLogin } from '@/lib/login-routing';
 
 type OfflineSession = Session & {
   user: Session['user'] & {
@@ -42,7 +42,7 @@ function SessionCacheBridge() {
       if (isLoginRoute(window.location.pathname)) return;
       if (!revoking.current) {
         revoking.current = true;
-        const loginUrl = getLoginUrl({ pathname: window.location.pathname, isPlatformAdmin: session.user.isPlatformAdmin, tenantSlug: session.user.tenantSlug });
+        const loginUrl = getLoginUrl({ pathname: window.location.pathname, isPlatformAdmin: session.user.isPlatformAdmin, tenantSlug: session.user.tenantSlug || readRememberedTenantLogin() });
         const redirect = () => {
           if (!isLoginRoute(window.location.pathname)) window.location.replace(loginUrl);
         };
@@ -58,6 +58,7 @@ function SessionCacheBridge() {
     if (status !== 'authenticated' || !session) return;
     try {
       const user = session.user as OfflineSession['user'];
+      if (!user.isPlatformAdmin && navigator.onLine) rememberTenantLogin(user.tenantSlug);
       const authUser = {
         id: user.id ?? '',
         name: user.name ?? '',

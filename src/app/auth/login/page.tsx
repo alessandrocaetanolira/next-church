@@ -8,6 +8,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { TenantLoginScreen } from '@/features/auth/components/TenantLoginScreen';
+import { RecoverTenantLogin } from '@/features/auth/components/RecoverTenantLogin';
 import { getPublicTenantMetadata } from '@/lib/branding/public-metadata';
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<{ igreja?: string | string[] }> }): Promise<Metadata> {
@@ -22,6 +23,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
  */
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ igreja?: string | string[] }> }) {
   const { igreja } = await searchParams;
+  if (igreja === undefined) return <RecoverTenantLogin />;
   if (typeof igreja !== 'string' || !igreja.trim()) notFound();
   return <TenantLoginScreen slug={igreja} />;
 }

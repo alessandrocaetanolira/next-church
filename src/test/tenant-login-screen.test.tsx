@@ -13,11 +13,18 @@ vi.mock('@/features/auth/components/LoginForm', () => ({ LoginForm: () => null }
 vi.mock('@/lib/branding/public-metadata', () => ({ getPublicTenantMetadata: vi.fn() }));
 import LoginPage from '@/app/auth/login/page';
 import { TenantLoginScreen } from '@/features/auth/components/TenantLoginScreen';
+import { RecoverTenantLogin } from '@/features/auth/components/RecoverTenantLogin';
 
 beforeEach(() => { runtime.findPublic.mockReset(); runtime.notFound.mockClear(); });
 
 describe('login exclusivo pelo link da igreja', () => {
-  it.each([{ igreja: undefined }, { igreja: '' }, { igreja: '  ' }, { igreja: ['igreja-a', 'igreja-b'] }])('retorna 404 para parâmetro ausente, vazio ou ambíguo: %j', async ({ igreja }) => {
+  it('oferece recuperação quando o link não inclui a igreja', async () => {
+    const screen = await LoginPage({ searchParams: Promise.resolve({}) });
+    expect(screen.type).toBe(RecoverTenantLogin);
+    expect(runtime.notFound).not.toHaveBeenCalled();
+  });
+
+  it.each([{ igreja: '' }, { igreja: '  ' }, { igreja: ['igreja-a', 'igreja-b'] }])('retorna 404 para parâmetro explícito vazio ou ambíguo: %j', async ({ igreja }) => {
     await expect(LoginPage({ searchParams: Promise.resolve({ igreja }) })).rejects.toThrow('404');
     expect(runtime.findPublic).not.toHaveBeenCalled();
   });

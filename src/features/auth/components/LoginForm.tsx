@@ -23,6 +23,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import type { ThemeVariant } from "@/components/providers/AppSettingsProvider";
 import { getPublicChurchBranding, type PublicChurchBranding } from '@/services/auth/public-auth-api';
 import { AppImage } from '@/components/shared';
+import { rememberTenantLogin } from '@/lib/login-routing';
 
 /**
  * LoginForm Component
@@ -125,7 +126,6 @@ export function LoginForm({
     try {
       if (resolvedChurchSlug) {
         document.cookie = `church-tenant-slug=${encodeURIComponent(resolvedChurchSlug)}; Path=/; Max-Age=31536000; SameSite=Lax`;
-        try { localStorage.setItem('church-last-tenant-slug', resolvedChurchSlug); } catch { /* memória opcional */ }
       }
       const result = await signIn("credentials", {
         email,
@@ -143,6 +143,7 @@ export function LoginForm({
         setErrorMessage(message);
         toast.error(message);
       } else {
+        rememberTenantLogin(resolvedChurchSlug);
         toast.success("Login realizado com sucesso!");
         // Forçar redirecionamento via location para garantir limpeza de estados de cache do Next.js
         window.location.href = resolvedChurchSlug ? "/" : "/admin/tenants";

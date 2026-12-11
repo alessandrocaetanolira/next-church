@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { canAccessRoute, hasPlanFeature } from "@/lib/access-control";
 import { getPlanFeatureForPath } from "@/lib/plan-features";
-import { getLoginUrl } from '@/lib/login-routing';
+import { BRANDING_TENANT_SLUG, getLoginUrl, LAST_TENANT_SLUG, normalizeLoginSlug } from '@/lib/login-routing';
 
 export async function proxy(request: NextRequest) {
   const { nextUrl } = request;
@@ -64,7 +64,9 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!token) {
-    return NextResponse.redirect(new URL(getLoginUrl({ pathname: nextUrl.pathname }), nextUrl));
+    const tenantSlug = normalizeLoginSlug(request.cookies.get(LAST_TENANT_SLUG)?.value)
+      ?? normalizeLoginSlug(request.cookies.get(BRANDING_TENANT_SLUG)?.value);
+    return NextResponse.redirect(new URL(getLoginUrl({ pathname: nextUrl.pathname, tenantSlug }), nextUrl));
   }
 
   if (token.authValid === false) {
