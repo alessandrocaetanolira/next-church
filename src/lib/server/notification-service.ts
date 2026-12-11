@@ -281,14 +281,13 @@ export async function createNotifications(
   notifications: NotificationInput[]
 ) {
   const now = new Date().toISOString();
-  let firstNotificationId: string | undefined;
+  const delivered: Array<{ id: string; email: string; notification: NotificationInput }> = [];
 
   for (const notification of notifications) {
     const email = normalizeEmail(notification.userEmail);
     if (!email) continue;
 
     const id = generateId();
-    firstNotificationId ??= id;
 
     await prisma.$executeRawUnsafe(
       `
@@ -311,6 +310,7 @@ export async function createNotifications(
       now
     );
 
+    delivered.push({ id, email, notification });
     publishTenantEvent({
       id,
       tenantId,
@@ -327,39 +327,48 @@ export async function createNotifications(
     });
   }
 
-  const recipients = Array.from(new Set(notifications.map((notification) => normalizeEmail(notification.userEmail)).filter(Boolean)));
+  const recipients = [...new Set(delivered.map(({ email }) => email))];
   if (!recipients.length) return;
   try {
     const subscriptionsRepository = new PushSubscriptionsRepository(prisma);
     const subscriptions = await subscriptionsRepository.listByEmails(recipients);
-    const firstNotification = notifications[0];
-    const notificationUrl = firstNotification?.href ?? '/notifications';
+    if (!subscriptions.length) return;
+    const subscriptionsByEmail = new Map<string, typeof subscriptions>();
+    for (const subscription of subscriptions) {
+      const existing = subscriptionsByEmail.get(subscription.userEmail) ?? [];
+      existing.push(subscription);
+      subscriptionsByEmail.set(subscription.userEmail, existing);
+    }
     const tenantIcon = await getTenantPushIcon(tenantId);
-    const result = await webPushService.send(
-      subscriptions,
-      {
-        title: firstNotification?.title ?? 'Nova notificação',
-        body: firstNotification?.message ?? 'Você recebeu uma nova notificação.',
+    const results = await Promise.all(delivered.map(({ id, email, notification }) => {
+      const targets = subscriptionsByEmail.get(email);
+      if (!targets?.length) return null;
+      const notificationUrl = notification.href ?? '/notifications';
+      return webPushService.send(targets, {
+        title: notification.title,
+        body: notification.message,
         url: notificationUrl,
-        tag: firstNotification?.type,
+        tag: notification.type,
         icon: tenantIcon,
         badge: tenantIcon,
         data: {
-          type: firstNotification?.type,
-          tipo: firstNotification?.type,
-          titulo: firstNotification?.title ?? 'Nova notificação',
-          mensagem: firstNotification?.message ?? 'Você recebeu uma nova notificação.',
-          senderEmail: firstNotification?.senderEmail ?? null,
-          senderName: firstNotification?.senderName ?? null,
+          type: notification.type,
+          tipo: notification.type,
+          titulo: notification.title,
+          mensagem: notification.message,
+          senderEmail: notification.senderEmail ?? null,
+          senderName: notification.senderName ?? null,
           url: notificationUrl,
           link: notificationUrl,
           mobileLink: notificationUrl,
           webLink: notificationUrl,
-          notificationId: firstNotificationId,
+          notificationId: id,
+          sourceId: notification.sourceId,
         },
-      },
-    );
-    if (result.expiredIds.length) await subscriptionsRepository.removeMany(result.expiredIds);
+      });
+    }));
+    const expiredIds = [...new Set(results.flatMap((result) => result?.expiredIds ?? []))];
+    if (expiredIds.length) await subscriptionsRepository.removeMany(expiredIds);
   } catch (error) {
     serverLogger.warn('push', 'entrega ignorada', error instanceof Error ? error.message : String(error));
   }

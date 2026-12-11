@@ -172,7 +172,12 @@ self.addEventListener('push', (event: Event) => {
   const targetUrl = payload.url ?? String(data.url ?? data.mobileLink ?? data.webLink ?? data.link ?? '/notifications');
   const notificationId = String(data.notificationId ?? payload.tag ?? data.type ?? 'push-notification');
   const notifyOpenClients = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-    clients.forEach((client) => client.postMessage({ type: 'church:push-notification', notificationId }));
+    clients.forEach((client) => client.postMessage({
+      type: 'church:push-notification',
+      notificationId,
+      notificationType: typeof data.type === 'string' ? data.type : undefined,
+      sourceId: typeof data.sourceId === 'string' ? data.sourceId : undefined,
+    }));
   });
   const showNotification = self.registration.showNotification(title, {
     body,

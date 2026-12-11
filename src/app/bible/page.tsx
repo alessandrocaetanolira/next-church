@@ -44,7 +44,7 @@ export default function BiblePage() {
   const requestedVerse = Number(searchParams.get('verse'));
   const canShareToFeed = hasActionPermission(user, 'feed', 'share');
   const setPageTitle = useUIStore((state) => state.setPageTitle);
-  const { tenantId: storedTenantId, translation, bookAbbrev, chapter: selectedChapter, fontSize, keepScreenAwake, setTenant, setTranslation, setBook, setChapter: setSelectedChapter, setWakeLockSupported, setWakeLockActive } = useBibleReadingStore();
+  const { tenantId: storedTenantId, translation, bookAbbrev, chapter: selectedChapter, fontSize, keepScreenAwake, setTenant, setTranslation, setReadingReference, setBook, setChapter: setSelectedChapter, setWakeLockSupported, setWakeLockActive } = useBibleReadingStore();
   const { openDrawer, closeDrawer } = useDrawer();
 
   const [books, setBooks] = useState<BibleBook[]>([]);
@@ -58,6 +58,7 @@ export default function BiblePage() {
   const [contentSource, setContentSource] = useState<BibleContentSource>('network');
   const bibleReaderRef = useRef<HTMLDivElement>(null);
   const wakeLockRef = useRef<ScreenWakeLockSentinel | null>(null);
+  const appliedReadingLink = useRef<string | null>(null);
 
   const toggleVerse = (index: number) => {
     setSelectedVerses(prev => 
@@ -68,39 +69,52 @@ export default function BiblePage() {
   const fetchBooks = useCallback(async () => {
     try {
       const result = await getBibleBooks(translation);
+      const current = useBibleReadingStore.getState();
+      if (current.translation !== translation) return;
       setBooks(result.data);
       setContentSource(result.source);
       if (result.data.length > 0) {
-        const preferredBook = result.data.find((book) => book.abbrev === bookAbbrev) ?? result.data[0];
-        setSelectedBook(preferredBook);
-        if (preferredBook.abbrev !== bookAbbrev) setBook(preferredBook.abbrev);
+        const currentBookAbbrev = useBibleReadingStore.getState().bookAbbrev;
+        const preferredBook = result.data.find((book) => book.abbrev === currentBookAbbrev) ?? result.data[0];
+        setSelectedBook((currentBook) => currentBook?.abbrev === preferredBook.abbrev && currentBook.translation === preferredBook.translation ? currentBook : preferredBook);
+        if (preferredBook.abbrev !== currentBookAbbrev) setBook(preferredBook.abbrev);
       }
     } catch {
-      toast.error('Erro ao carregar livros');
+      const current = useBibleReadingStore.getState();
+      if (current.translation === translation) toast.error('Erro ao carregar livros');
     }
-  }, [bookAbbrev, setBook, translation]);
+  }, [setBook, translation]);
 
   const fetchAvailableChapters = useCallback(async (book: string) => {
     try {
       const result = await getBibleChapters(book, translation);
+      const current = useBibleReadingStore.getState();
+      if (current.translation !== translation) return;
       const chapters = result.data;
-      setContentSource(result.source);
       setChaptersByBook((current) => ({ ...current, [book]: chapters }));
+      if (current.bookAbbrev !== book) return;
+      setContentSource(result.source);
       setAvailableChapters(chapters);
-      if (!chapters.includes(selectedChapter)) {
-          setSelectedChapter(chapters[0] || 1);
+      if (chapters.length && !chapters.includes(current.chapter)) {
+        setSelectedChapter(chapters[0]);
       }
     } catch {
-      toast.error('Erro ao carregar capítulos');
+      if (useBibleReadingStore.getState().translation === translation) toast.error('Erro ao carregar capítulos');
     }
-  }, [selectedChapter, setSelectedChapter, translation]);
+  }, [setSelectedChapter, translation]);
 
   const loadChapterData = useCallback(async (book: string, chapter: number) => {
+    const isCurrent = () => {
+      const current = useBibleReadingStore.getState();
+      return current.translation === translation && current.bookAbbrev === book && current.chapter === chapter;
+    };
     try {
       const result = await getBibleChapter(book, chapter, translation);
+      if (!isCurrent()) return;
       setVerses(result.data.verses);
       setContentSource(result.source);
     } catch {
+      if (!isCurrent()) return;
       setVerses([]);
       toast.error('Erro ao carregar versículos.');
     }
@@ -116,21 +130,27 @@ export default function BiblePage() {
   }, [fetchBooks, setPageTitle]);
 
   useEffect(() => {
-    if (!requestedBook || !books.length) return;
+    if (!requestedBook) {
+      appliedReadingLink.current = null;
+      return;
+    }
+    const readingLink = JSON.stringify([requestedBook, requestedChapter, requestedVerse]);
+    if (appliedReadingLink.current === readingLink) return;
     const targetBook = books.find((book) => book.abbrev === requestedBook);
     if (!targetBook) return;
-    setSelectedBook(targetBook);
+    appliedReadingLink.current = readingLink;
+    setSelectedBook((currentBook) => currentBook?.abbrev === targetBook.abbrev && currentBook.translation === targetBook.translation ? currentBook : targetBook);
     setBook(targetBook.abbrev);
     if (Number.isInteger(requestedChapter) && requestedChapter > 0) setSelectedChapter(requestedChapter);
     if (Number.isInteger(requestedVerse) && requestedVerse > 0) setSelectedVerses([requestedVerse - 1]);
   }, [books, requestedBook, requestedChapter, requestedVerse, setBook, setSelectedChapter]);
 
   useEffect(() => {
-    if (selectedBook) {
+    if (selectedBook && selectedBook.abbrev === bookAbbrev) {
       fetchAvailableChapters(selectedBook.abbrev);
       loadChapterData(selectedBook.abbrev, selectedChapter);
     }
-  }, [fetchAvailableChapters, loadChapterData, selectedBook, selectedChapter]);
+  }, [bookAbbrev, fetchAvailableChapters, loadChapterData, selectedBook, selectedChapter]);
 
   useEffect(() => {
     const viewport = bibleReaderRef.current?.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]');
@@ -308,14 +328,13 @@ export default function BiblePage() {
     openDrawer({
       contentClassName: 'max-h-[70dvh]',
       content: <BibleSavedItemsDrawer userId={userEmail} tenantId={tenantId} onSelect={(item: BibleFavorite | BibleAnnotation) => {
-        setTranslation(item.translation);
+        setReadingReference(item.translation, item.bookAbbrev, item.chapter);
         setSelectedBook({ abbrev: item.bookAbbrev, name: item.bookName, testament: item.testament, position: 0, translation: item.translation });
-        setSelectedChapter(item.chapter);
         setSelectedVerses(item.verseNumbers.map((verse) => verse - 1));
         closeDrawer();
       }} />,
     });
-  }, [closeDrawer, openDrawer, setSelectedChapter, setTranslation, tenantId, userEmail]);
+  }, [closeDrawer, openDrawer, setReadingReference, tenantId, userEmail]);
 
   const copySelectedVerses = useCallback(async () => {
     if (!selectedBook || selectedVerses.length === 0) return;
@@ -373,9 +392,13 @@ export default function BiblePage() {
       contentClassName: 'max-h-[85dvh]',
       repositionInputs: false,
       content: <BibleTranslationsDrawer onSelect={(code) => {
+        if (code !== useBibleReadingStore.getState().translation) {
+          setVerses([]);
+          setAvailableChapters([]);
+          setChaptersByBook({});
+          setSelectedVerses([]);
+        }
         setTranslation(code);
-        setChaptersByBook({});
-        setSelectedVerses([]);
         closeDrawer();
       }} />,
     });

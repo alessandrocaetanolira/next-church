@@ -26,6 +26,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useNotificationCenter } from '@/hooks/use-notification-center';
 import { syncMemberSalesFromServer, type MemberWalletLedgerEntry } from '@/features/canteen/lib/sync-member-sales';
 import { usePushSubscription } from '@/hooks/use-push-subscription';
+import { AppSoundToggle } from '@/components/pwa/AppSoundToggle';
 import { apiClient } from '@/lib/api';
 import type { MemberWalletPayload } from '@/features/canteen/lib/sync-member-sales';
 
@@ -279,6 +280,8 @@ function MyAccountPageContent() {
             )}
           </CardContent>
         </Card>
+
+        <AppSoundToggle />
 
         {/* Loyalty */}
         {isLoyaltyActive(loyaltyConfig) && linkedMember && loyaltyProgress && (

@@ -19,6 +19,7 @@ import { RegistrationShareCard } from '@/features/pastoral/components/Registrati
 import { PendingMembersCard } from '@/features/pastoral/components/PendingMembersCard';
 import { BibleDownloadControl } from '@/features/bible/components/BibleDownloadControl';
 import { usePushSubscription } from '@/hooks/use-push-subscription';
+import { AppSoundToggle } from '@/components/pwa/AppSoundToggle';
 import { MobileThemePreview } from '@/components/shared';
 import { AparenciaTab } from './tabs/aparenciaTab';
 import { BibliaOfflineTab } from './tabs/bibliaOfflineTab';
@@ -207,6 +208,7 @@ export default function SettingsPage() {
         )}
         {push.error && <p className="text-xs text-destructive">{push.error}</p>}
         {push.permission === 'denied' && !push.error && <p className="text-xs text-destructive">A permissão foi bloqueada. Reative-a nas configurações do navegador.</p>}
+        <AppSoundToggle />
         </SettingsSection>
       </NotificacoesTab>
 

@@ -11,6 +11,17 @@ function inputTeamId(input: unknown) {
 
 export function listMaterials({ user, service, scope }: ControllerContext) { MaterialsPolicy.assertView(user); MaterialsPolicy.assertScope(scope, null, { allowUnassigned: true }); return service.list(scope.hasGlobalAccess ? undefined : scope.accessibleTeamIds); }
 export function createMaterial({ user, service, scope }: ControllerContext, input: unknown) { MaterialsPolicy.assertCreate(user); MaterialsPolicy.assertScope(scope, inputTeamId(input)); return service.create(input); }
-export async function updateMaterial({ user, service, repository, scope }: ControllerContext, id: string, input: unknown) { MaterialsPolicy.assertUpdate(user); MaterialsPolicy.assertScope(scope, inputTeamId(input) ?? await repository.findTeamId(id)); return service.update(id, input); }
-export async function updateMaterialQuantity({ user, service, repository, scope }: ControllerContext, id: string, input: unknown) { MaterialsPolicy.assertUpdate(user); MaterialsPolicy.assertScope(scope, await repository.findTeamId(id), { allowUnassigned: true }); return service.updateQuantity(id, input); }
+export async function updateMaterial({ user, service, repository, scope }: ControllerContext, id: string, input: unknown) {
+  MaterialsPolicy.assertUpdate(user);
+  const currentTeam = await repository.findTeamId(id);
+  MaterialsPolicy.assertScope(scope, currentTeam);
+  if (input && typeof input === 'object' && 'teamId' in input) MaterialsPolicy.assertScope(scope, inputTeamId(input));
+  return service.update(id, input);
+}
+export async function updateMaterialQuantity({ user, service, repository, scope }: ControllerContext, id: string, input: unknown) {
+  MaterialsPolicy.assertUpdate(user);
+  MaterialsPolicy.assertScope(scope, await repository.findTeamId(id), { allowUnassigned: true });
+  if (input && typeof input === 'object' && 'delta' in input) return service.moveStock(id, input, scope);
+  return service.updateQuantity(id, input);
+}
 export async function deleteMaterial({ user, service, repository, scope }: ControllerContext, id: string) { MaterialsPolicy.assertDelete(user); MaterialsPolicy.assertScope(scope, await repository.findTeamId(id), { allowUnassigned: true }); return service.remove(id); }

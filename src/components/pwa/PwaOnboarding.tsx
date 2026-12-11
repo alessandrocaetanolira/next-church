@@ -9,6 +9,7 @@ import { useAppSettings } from '@/components/providers/AppSettingsProvider';
 import { AppLogo } from '@/components/shared/AppLogo';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { getAppAudioPreference, setAppAudioPreference, supportsAppAudio } from '@/lib/app-audio';
 
 type DeferredInstallPrompt = Event & {
   prompt: () => Promise<void>;
@@ -52,6 +53,8 @@ export function PwaOnboarding() {
   const [installed, setInstalled] = useState(false);
   const [installDismissed, setInstallDismissed] = useState(true);
   const [notificationsPromptClosed, setNotificationsPromptClosed] = useState(false);
+  const [soundPreference, setSoundPreference] = useState<boolean | null>(null);
+  const [enableSound, setEnableSound] = useState(true);
   const previousPushPermissionRef = useRef<NotificationPermission | null>(null);
   const identity = isAuthenticated ? `${user?.isPlatformAdmin}:${user?.tenantId}:${user?.id}` : null;
 
@@ -61,6 +64,7 @@ export function PwaOnboarding() {
 
   useEffect(() => {
     setMounted(true);
+    setSoundPreference(getAppAudioPreference());
     setInstalled(isStandalone());
     const dismissed = readFlag(INSTALL_DISMISSED_KEY);
     setInstallDismissed(dismissed);
@@ -107,16 +111,16 @@ export function PwaOnboarding() {
   const canOfferInstall = production && online && mounted && isAuthenticated && !installed && !installDismissed && Boolean(installPrompt || ios || android);
   // Instalação tem prioridade: apenas um diálogo pode capturar foco por vez.
   // A sugestão não depende de worker ativo; a ativação trata espera e falhas.
+  const needsPush = push.statusChecked && push.supported && !push.subscribed && push.permission !== 'denied';
+  const needsSound = mounted && supportsAppAudio() && soundPreference === null;
   const canOfferNotifications = production
     && online
     && mounted
     && isAuthenticated
     && !canOfferInstall
-    && push.statusChecked
-    && push.supported
-    && !push.subscribed
+    && (push.statusChecked || !push.supported)
     && !notificationsPromptClosed
-    && (push.permission === 'default' || push.permission === 'granted' || push.permission === 'denied');
+    && (needsSound || needsPush);
 
   const dismissInstall = () => {
     writeFlag(INSTALL_DISMISSED_KEY);
@@ -148,8 +152,11 @@ export function PwaOnboarding() {
   };
 
   const enableNotifications = async () => {
-    const enabled = await push.subscribe();
-    if (enabled) dismissNotifications();
+    if (needsSound) {
+      setAppAudioPreference(enableSound);
+      setSoundPreference(enableSound);
+    }
+    if (!needsPush || await push.subscribe()) dismissNotifications();
   };
 
   return (
@@ -186,22 +193,22 @@ export function PwaOnboarding() {
         <DialogContent className="max-w-md rounded-xl border-border/80 bg-card p-5 shadow-xl sm:p-6">
           <AppLogo className="mx-auto h-12 w-40" />
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Bell className="h-5 w-5 text-primary" />{push.permission === 'denied' ? 'Notificações bloqueadas' : push.permission === 'granted' ? 'Sincronizar notificações' : 'Ativar notificações'}</DialogTitle>
-            <DialogDescription>{user?.isPlatformAdmin ? 'Receba avisos importantes da plataforma neste dispositivo.' : 'Receba avisos importantes da sua igreja neste dispositivo.'}</DialogDescription>
+            <DialogTitle className="flex items-center gap-2"><Bell className="h-5 w-5 text-primary" />{needsSound && needsPush ? 'Ativar notificações e sons' : needsSound ? 'Ativar sons' : push.permission === 'granted' ? 'Sincronizar notificações' : 'Ativar notificações'}</DialogTitle>
+            <DialogDescription>{needsSound && !needsPush ? 'Permita a reprodução de sons enquanto estiver usando o app.' : user?.isPlatformAdmin ? 'Receba avisos importantes da plataforma neste dispositivo.' : 'Receba avisos importantes da sua igreja neste dispositivo.'}</DialogDescription>
           </DialogHeader>
-          {push.permission === 'denied' ? (
-            <p className="text-sm text-muted-foreground">A permissão foi bloqueada nas configurações do navegador. Libere notificações para este site nas configurações do dispositivo e volte ao app; vamos detectar a mudança e permitir sincronizar.</p>
-          ) : (
+          {needsPush && (
             <p className="text-sm text-muted-foreground">{user?.isPlatformAdmin ? 'Você poderá acompanhar a preparação das igrejas e receber avisos da plataforma.' : 'Você poderá receber atualizações do feed, pedidos da cantina, permissões e outros avisos em tempo real.'}</p>
           )}
+          {needsSound && <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={enableSound} onChange={(event) => setEnableSound(event.target.checked)} />
+            Permitir sons de notificações e vitórias
+          </label>}
           {push.error && <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{push.error}</p>}
           <DialogFooter className="gap-2 pt-2 sm:space-x-0">
-            <Button variant="ghost" className="w-full sm:w-auto" onClick={dismissNotifications}>{push.permission === 'denied' ? 'Entendi' : 'Agora não'}</Button>
-            {push.permission !== 'denied' ? (
-              <Button className="w-full sm:w-auto" onClick={() => void enableNotifications()} disabled={push.loading}>
-                {push.loading ? 'Ativando...' : push.phase === 'error' ? 'Tentar novamente' : push.permission === 'granted' ? 'Concluir ativação' : 'Ativar notificações'}
-              </Button>
-            ) : null}
+            <Button variant="ghost" className="w-full sm:w-auto" onClick={dismissNotifications}>Agora não</Button>
+            <Button className="w-full sm:w-auto" onClick={() => void enableNotifications()} disabled={push.loading}>
+              {push.loading ? 'Ativando...' : needsSound ? 'Confirmar permissões' : push.phase === 'error' ? 'Tentar novamente' : push.permission === 'granted' ? 'Concluir ativação' : 'Ativar notificações'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

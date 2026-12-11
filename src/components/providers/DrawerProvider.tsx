@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Drawer, DrawerContent } from '@/components/ui/drawer';
+import { useOverlayResumeRecovery } from '@/hooks/use-overlay-resume-recovery';
 
 type DrawerOptions = {
   content: ReactNode;
@@ -21,6 +22,7 @@ type DrawerContextValue = {
 const DrawerContext = createContext<DrawerContextValue | null>(null);
 
 export function DrawerProvider({ children }: { children: ReactNode }) {
+  useOverlayResumeRecovery();
   const [drawer, setDrawer] = useState<DrawerOptions | null>(null);
   const [instance, setInstance] = useState(0);
   const latest = useRef(drawer);

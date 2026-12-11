@@ -1,6 +1,7 @@
 import { generateId } from '@/lib/id';
 import { NotFoundError, ValidationError } from '@/lib/http/errors';
 import { MaterialsRepository } from './materials.repository';
+import type { MaterialScope } from './materials.policy';
 
 type MaterialInput = { name?: unknown; category?: unknown; quantity?: unknown; minQuantity?: unknown; unit?: unknown; teamId?: unknown };
 
@@ -48,6 +49,14 @@ export class MaterialsService {
     await this.assertExists(id);
     const quantity = normalizeQuantity((input as MaterialInput | null)?.quantity);
     return this.repository.update(id, { quantity });
+  }
+
+  moveStock(id: string, input: unknown, scope: MaterialScope) {
+    const { delta } = (input ?? {}) as { delta?: unknown };
+    if (typeof delta !== 'number' || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 2_147_483_647) {
+      throw new ValidationError('Informe uma quantidade inteira maior que zero.');
+    }
+    return this.repository.moveStock(id, delta, scope);
   }
 
   async remove(id: string) {

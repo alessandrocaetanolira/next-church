@@ -75,6 +75,22 @@ describe('dispatcher compartilhado de notificações', () => {
     );
   });
 
+  it('usa no Push o ID do SSE de cada destinatário para evitar dois sons pelo mesmo aviso', async () => {
+    const addresses = ['one@test.local', 'two@test.local'];
+    listByEmails.mockResolvedValueOnce(addresses.map((userEmail) => ({ userEmail, endpoint: `https://push.test/${userEmail}` })));
+    await sendNotification(prisma as never, 'igreja-teste', {
+      recipients: addresses,
+      content: { type: 'test', title: 'Aviso', message: 'Mensagem' },
+    });
+    const byEmail = new Map(publishTenantEvent.mock.calls.map(([event]) => [event.userEmail, event.id]));
+    expect(pushSend).toHaveBeenCalledTimes(2);
+    for (const [subscriptions, payload] of pushSend.mock.calls) {
+      expect(subscriptions).toHaveLength(1);
+      expect(payload.data.notificationId).toBe(byEmail.get(subscriptions[0].userEmail));
+    }
+    expect(new Set(byEmail.values()).size).toBe(2);
+  });
+
   it('envia atualização de crédito ao membro correto com origem da cantina', async () => {
     prisma.$queryRawUnsafe.mockResolvedValueOnce([{ email: ' Member@Test.Local ' }]);
 

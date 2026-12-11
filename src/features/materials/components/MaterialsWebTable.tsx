@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Edit, Minus, Plus, Trash2 } from 'lucide-react';
+import { Edit, PackageMinus, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { WebDataTable, type Column } from '@/components/shared/web';
@@ -13,6 +13,7 @@ interface MaterialsWebTableProps {
   canUpdate: boolean;
   canDelete: boolean;
   onUpdateQuantity: (material: Material, delta: number) => void;
+  onUse: (material: Material) => void;
   onEdit: (material: Material) => void;
   onDelete: (id: string) => void;
 }
@@ -22,6 +23,7 @@ export function MaterialsWebTable({
   canUpdate,
   canDelete,
   onUpdateQuantity,
+  onUse,
   onEdit,
   onDelete,
 }: MaterialsWebTableProps) {
@@ -39,9 +41,8 @@ export function MaterialsWebTable({
       header: 'Quantidade',
       render: (material) => (
         <div className="flex items-center gap-2">
-          {canUpdate && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onUpdateQuantity(material, -1)}><Minus className="h-3 w-3" /></Button>}
           <span className="w-16 text-center font-medium">{material.quantity} {material.unit}</span>
-          {canUpdate && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onUpdateQuantity(material, 1)}><Plus className="h-3 w-3" /></Button>}
+          {canUpdate && <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Repor uma unidade de ${material.name}`} onClick={() => onUpdateQuantity(material, 1)}><Plus className="h-3 w-3" /></Button>}
         </div>
       ),
     },
@@ -63,6 +64,7 @@ export function MaterialsWebTable({
       pageSize={10}
       actions={(material) => (
         <div className="flex items-center gap-1">
+          {canUpdate && <Button size="sm" variant="outline" className="gap-1 whitespace-nowrap" disabled={material.quantity <= 0} onClick={() => onUse(material)}><PackageMinus className="h-4 w-4" />Usar material</Button>}
           {canUpdate && <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => onEdit(material)}><Edit className="h-4 w-4" /></Button>}
           {canDelete && <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => onDelete(material.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
         </div>

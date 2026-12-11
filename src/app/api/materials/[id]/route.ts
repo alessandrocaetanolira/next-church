@@ -10,7 +10,7 @@ import { MaterialsService } from '@/server/materials/materials.service';
 
 async function getContext() {
   const session = await auth();
-  if (!session?.user?.tenantId) throw new UnauthenticatedError();
+  if (!session?.user?.tenantId || session.user.authValid === false) throw new UnauthenticatedError();
   const prisma = getTenantClient(session.user.tenantId);
   const repository = new MaterialsRepository(prisma);
   const access = await getTeamScopedAccess(session, 'materials');

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { apiClient } from '@/lib/api';
 import { toast } from 'sonner';
+import { playConfirmationSound } from '@/lib/notification-sound';
 
 type Team = { id: string; name: string };
 type Person = { id: string; name: string; canOperate: boolean; teamIds: string[] };
@@ -59,6 +60,7 @@ export function CanteenShiftDialog({ isOpen, userId, onChanged }: { isOpen: bool
       await apiClient.patch('/api/canteen/shifts', { action, shiftId: data?.active?.id, revision: data?.active?.revision, teamId, memberIds });
       setVisible(false);
       toast.success(action === 'open' ? 'Cantina aberta com a equipe escalada.' : action === 'close' ? 'Cantina fechada.' : 'Escala atualizada.');
+      playConfirmationSound();
       await onChanged();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Não foi possível salvar a escala.');

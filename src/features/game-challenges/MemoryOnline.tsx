@@ -7,15 +7,16 @@ import { AppImage } from '@/components/shared';
 import { getGameChallenge, acceptGameChallenge, cancelGameChallenge, declineGameChallenge, openGameChallengeStream, playGameChallenge, type GameChallenge } from '@/services/game-challenges/game-challenges-api';
 import { toast } from 'sonner';
 import { useSession } from 'next-auth/react';
-import { useWinnerSound } from '@/features/new-games/hooks/use-winner-sound';
+import { didWinChallenge, useWinnerSound } from '@/features/new-games/hooks/use-winner-sound';
 import { getMemoryCard } from '@/lib/games/memory-card-catalog';
+import { playConfirmationSound } from '@/lib/notification-sound';
 
 export function MemoryOnline({ challengeId }: { challengeId: string }) {
   const [challenge, setChallenge] = useState<GameChallenge | null>(null);
   const { data: session } = useSession();
   const email = session?.user?.email?.toLowerCase() ?? '';
 
-  useWinnerSound(Boolean(challenge?.status === 'completed' && challenge.winnerEmail));
+  useWinnerSound(didWinChallenge(challenge, email), challenge?.id);
 
   useEffect(() => {
     void getGameChallenge(challengeId).then((value) => {
@@ -37,7 +38,12 @@ export function MemoryOnline({ challengeId }: { challengeId: string }) {
 
   if (!challenge) return null;
   const memory = challenge.memoryState;
-  const accept = async () => { try { setChallenge(await acceptGameChallenge(challenge.id)); } catch (error) { toast.error(error instanceof Error ? error.message : 'Falha ao aceitar.'); } };
+  const accept = async () => {
+    try {
+      setChallenge(await acceptGameChallenge(challenge.id));
+      playConfirmationSound();
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Falha ao aceitar.'); }
+  };
   const decline = async () => {
     try {
       const result = await declineGameChallenge(challenge.id);

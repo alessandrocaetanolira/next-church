@@ -2,23 +2,27 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useUIStore } from '@/features/ui/store';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { hasActionPermission } from '@/lib/access-control';
-import { Heart, Send, Target } from 'lucide-react';
+import { Heart, Plus, Send, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import { listFundraising, listGroups, publishGroupPost } from '@/services/groups/groups-api';
 import { SocialProjectsWebTable } from '@/features/social-projects/components/SocialProjectsWebTable';
 import { WebPageLayout } from '@/components/shared/web';
+import { emptyGroupForm, GroupForm, type GroupFormValue } from '@/features/groups/components/GroupForm';
+
+const NEW_SOCIAL_PROJECT: GroupFormValue = { ...emptyGroupForm(), type: 'social_project', capabilities: ['fundraising'] };
 
 type FundraisingItem = {
   id: string;
@@ -47,9 +51,11 @@ export type GroupItem = {
 export default function SocialProjectsPage() {
   const setPageTitle = useUIStore((state) => state.setPageTitle);
   const { user } = useAuth();
+  const router = useRouter();
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [goalsByGroup, setGoalsByGroup] = useState<Record<string, Goal[]>>({});
   const [postDrawerOpen, setPostDrawerOpen] = useState(false);
+  const [projectDrawerOpen, setProjectDrawerOpen] = useState(false);
   const [publishingPost, setPublishingPost] = useState(false);
   const [postForm, setPostForm] = useState({
     groupId: '',
@@ -58,6 +64,7 @@ export default function SocialProjectsPage() {
     pinDays: '0',
   });
   const canPublishToFeed = hasActionPermission(user, 'feed', 'share');
+  const canCreateProject = hasActionPermission(user, 'social_projects', 'create') && hasActionPermission(user, 'groups', 'create');
 
   useEffect(() => {
     setPageTitle('Projetos Sociais');
@@ -132,14 +139,15 @@ export default function SocialProjectsPage() {
 
   return (
     <WebPageLayout>
-      {canPublishToFeed ? (
-        <div className="flex justify-end">
-          <Button variant="outline" onClick={() => setPostDrawerOpen(true)}>
+      {(canCreateProject || (canPublishToFeed && groups.length > 0)) && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {canPublishToFeed && groups.length > 0 && <Button variant="outline" onClick={() => setPostDrawerOpen(true)}>
             <Send className="mr-2 h-4 w-4" />
             Publicar no Feed
-          </Button>
+          </Button>}
+          {canCreateProject && <Button onClick={() => setProjectDrawerOpen(true)}><Plus className="mr-2 h-4 w-4" />Novo projeto social</Button>}
         </div>
-      ) : null}
+      )}
       {projectCards.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
@@ -212,6 +220,22 @@ export default function SocialProjectsPage() {
         ))}</div>
         </>
       )}
+
+      {canCreateProject && <Drawer open={projectDrawerOpen} onOpenChange={setProjectDrawerOpen}>
+        <DrawerContent className="max-h-[92dvh]">
+          <DrawerHeader>
+            <DrawerTitle>Novo projeto social</DrawerTitle>
+            <DrawerDescription>Cadastre o projeto e selecione os participantes.</DrawerDescription>
+          </DrawerHeader>
+          <div className="overflow-y-auto px-4 pb-6">
+            <GroupForm initialValue={NEW_SOCIAL_PROJECT} fixedType="social_project" onSaved={(id) => {
+              setProjectDrawerOpen(false);
+              if (id) router.push(`/groups/${encodeURIComponent(id)}`);
+              else void loadData();
+            }} />
+          </div>
+        </DrawerContent>
+      </Drawer>}
 
       <Drawer open={postDrawerOpen} onOpenChange={setPostDrawerOpen}>
         <DrawerContent className="max-h-[92vh]">

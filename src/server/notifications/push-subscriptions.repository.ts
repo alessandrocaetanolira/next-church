@@ -30,8 +30,8 @@ export class PushSubscriptionsRepository {
 
   listByEmails(emails: string[]) {
     if (!emails.length) return [];
-    return this.prisma.$queryRawUnsafe<Array<{ id: string; endpoint: string; p256dh: string; auth: string }>>(
-      `SELECT p.id, p.endpoint, p.p256dh, p.auth FROM "PushSubscription" p JOIN "User" u ON u.id = p.userId WHERE lower(u.email) IN (${emails.map(() => '?').join(',')})`,
+    return this.prisma.$queryRawUnsafe<Array<{ id: string; endpoint: string; p256dh: string; auth: string; userEmail: string }>>(
+      `SELECT p.id, p.endpoint, p.p256dh, p.auth, lower(trim(u.email)) AS userEmail FROM "PushSubscription" p JOIN "User" u ON u.id = p.userId WHERE lower(trim(u.email)) IN (${emails.map(() => '?').join(',')})`,
       ...emails.map((email) => email.toLowerCase()),
     ).then((subscriptions) => {
       serverLogger.info('push-server', 'subscriptions listadas', { emails, count: subscriptions.length });

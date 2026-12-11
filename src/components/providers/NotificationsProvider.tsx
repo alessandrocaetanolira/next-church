@@ -6,7 +6,8 @@ import { useAuth } from '@/features/auth/hooks/useAuth';
 import { initializeNotificationCenter, upsertNotification } from '@/lib/notification-center';
 import { openNotificationStream } from '@/services/notification-stream';
 import { useAuthStore } from '@/features/auth/store';
-import { playNotificationBeep } from '@/lib/notification-sound';
+import { notificationSoundKey, playNotificationSound } from '@/lib/notification-sound';
+import { unlockAppAudio } from '@/lib/app-audio';
 import { presenceApi } from '@/services/presence-api';
 
 type NotificationEventPayload = {
@@ -33,11 +34,13 @@ export function NotificationsProvider() {
 
     void initializeNotificationCenter();
 
-    const handleServiceWorkerMessage = (event: MessageEvent<{ type?: string; notificationId?: string }>) => {
+    const handleServiceWorkerMessage = (event: MessageEvent<{ type?: string; notificationId?: string; notificationType?: string; sourceId?: string }>) => {
       if (event.data?.type !== 'church:push-notification') return;
-      playNotificationBeep(event.data.notificationId ?? 'push-notification');
+      playNotificationSound(notificationSoundKey(event.data.notificationId ?? 'push-notification', event.data.notificationType, event.data.sourceId));
     };
     navigator.serviceWorker?.addEventListener('message', handleServiceWorkerMessage);
+    window.addEventListener('pointerup', unlockAppAudio, { passive: true });
+    window.addEventListener('keydown', unlockAppAudio);
 
     const refresh = () => { void initializeNotificationCenter(true); };
     const heartbeat = () => {
@@ -85,6 +88,7 @@ export function NotificationsProvider() {
 
         if (notification.type === 'feed.post.created') {
           window.dispatchEvent(new CustomEvent('church:feed-post-created', { detail: notification }));
+          playNotificationSound(notificationSoundKey(notification.id, notification.type, notification.sourceId));
           return;
         }
 
@@ -121,6 +125,8 @@ export function NotificationsProvider() {
       close();
       window.clearInterval(heartbeatTimer);
       navigator.serviceWorker?.removeEventListener('message', handleServiceWorkerMessage);
+      window.removeEventListener('pointerup', unlockAppAudio);
+      window.removeEventListener('keydown', unlockAppAudio);
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refreshOnVisible);
       document.removeEventListener('visibilitychange', handleVisibility);

@@ -1,7 +1,7 @@
 'use client';
 
 import { showBrowserNotification, getNotificationPermission } from '@/lib/pushNotifications';
-import { playNotificationBeep } from '@/lib/notification-sound';
+import { notificationSoundKey, playNotificationSound } from '@/lib/notification-sound';
 import {
   listNotifications,
   markAllNotificationsReadRequest,
@@ -73,7 +73,7 @@ export function upsertNotification(notification: NotificationRecord, options?: {
   cache = sortNotifications([notification, ...cache]).slice(0, 100);
   syncPwaBadge(getUnreadNotificationCount());
   emit();
-  playNotificationBeep(notification.id);
+  playNotificationSound(notificationSoundKey(notification.id, notification.type, notification.sourceId));
 
   if (options?.toast !== false && document.hidden && getNotificationPermission() === 'granted') {
     showBrowserNotification(notification.title, {

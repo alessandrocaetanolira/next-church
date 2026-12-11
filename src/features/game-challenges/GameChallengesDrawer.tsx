@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { useDrawer } from '@/components/providers/DrawerProvider';
 import { acceptGameChallenge, cancelGameChallenge, declineGameChallenge, listGameChallenges, type GameChallenge } from '@/services/game-challenges/game-challenges-api';
+import { playConfirmationSound } from '@/lib/notification-sound';
 
 const gameLabel = (gameType: string) => gameType === 'memory' ? 'Memória' : gameType === 'quiz-bomba' ? 'Quiz Bomba' : 'Quiz Bíblico';
 const gameHref = (challenge: GameChallenge) => challenge.gameType === 'memory'
@@ -48,6 +49,7 @@ function PendingChallengesDrawer({ onClose }: { onClose: () => void }) {
     setActingId(challenge.id);
     try {
       await acceptGameChallenge(challenge.id);
+      playConfirmationSound();
       onClose();
       router.push(gameHref(challenge));
     } catch (error) {

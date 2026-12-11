@@ -15,8 +15,9 @@ import {
   Plus
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
-import { hasActionPermission } from '@/lib/access-control';
+import { hasActionPermission, hasPlanFeature } from '@/lib/access-control';
 import { useDashboardSummary } from '../hooks/use-dashboard-summary';
+import { LeaderGames } from './LeaderGames';
 
 export function LeaderDashboard() {
   const router = useRouter();
@@ -24,6 +25,8 @@ export function LeaderDashboard() {
   const user = session?.user;
   const canOpenCanteen = hasActionPermission(user, 'canteen', 'operate') || hasActionPermission(user, 'canteen', 'sell');
   const canCreateTasks = hasActionPermission(user, 'tasks', 'create');
+  const canPlayGames = Boolean(user?.tenantId) && !user?.isPlatformAdmin && hasActionPermission(user, 'games', 'view');
+  const canSeeRanking = hasPlanFeature(user, 'engagement');
   const { summary, loading } = useDashboardSummary();
 
   return (
@@ -74,6 +77,8 @@ export function LeaderDashboard() {
         /> : null}
         {loading ? <Card className="col-span-2 border-border p-4 text-center text-sm text-muted-foreground">Atualizando resumo…</Card> : null}
       </div>
+
+      {canPlayGames && <LeaderGames key={JSON.stringify([user?.tenantId, user?.id, canSeeRanking])} email={user?.email} showRanking={canSeeRanking} />}
 
       {/* Recent Activity / Tasks (Placeholder) */}
       {summary?.tasks ? <div>

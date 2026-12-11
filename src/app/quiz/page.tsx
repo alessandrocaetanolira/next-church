@@ -18,7 +18,8 @@ import { toast } from 'sonner';
 import { createQuizAttempt, listQuizAttempts, type QuizAttempt } from '@/services/quiz/quiz-api';
 import { acceptGameChallenge, cancelGameChallenge, createQuizChallengeInvite, declineGameChallenge, getGameChallenge, listQuizChallengeInvitees, openGameChallengeStream, playGameChallenge, shareGameChallengeResult, type GameChallenge, type QuizChallengeInvitee } from '@/services/game-challenges/game-challenges-api';
 import { WebPageLayout } from '@/components/shared/web';
-import { useWinnerSound } from '@/features/new-games/hooks/use-winner-sound';
+import { didWinChallenge, useWinnerSound } from '@/features/new-games/hooks/use-winner-sound';
+import { playConfirmationSound } from '@/lib/notification-sound';
 
 export default function QuizPage() {
   const router = useRouter();
@@ -48,7 +49,7 @@ export default function QuizPage() {
   const [onlineChallengeId, setOnlineChallengeId] = useState<string | null>(null);
   const [onlineAnswer, setOnlineAnswer] = useState<number | null>(null);
 
-  useWinnerSound(Boolean(onlineChallenge?.status === 'completed' && onlineChallenge.winnerEmail));
+  useWinnerSound(didWinChallenge(onlineChallenge, userEmail), onlineChallenge?.id);
 
   useEffect(() => {
     setPageTitle('Quiz Bíblico');
@@ -95,6 +96,7 @@ export default function QuizPage() {
       setOnlineAnswer(null);
       setOnlineChallenge(await acceptGameChallenge(onlineChallenge.id));
       toast.success('Desafio aceito!');
+      playConfirmationSound();
     }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Não foi possível aceitar o desafio.'); }
   };

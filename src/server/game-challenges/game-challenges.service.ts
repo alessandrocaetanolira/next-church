@@ -12,6 +12,13 @@ function email(value: string) {
   return value.trim().toLowerCase();
 }
 
+function winner(scores: Record<string, number>, player: string, opponent: string) {
+  const playerScore = scores[player] ?? 0;
+  const opponentScore = scores[opponent] ?? 0;
+  if (playerScore === opponentScore) return null;
+  return playerScore > opponentScore ? player : opponent;
+}
+
 export class GameChallengesService {
   constructor(
     private readonly repository: GameChallengesRepository,
@@ -148,8 +155,8 @@ export class GameChallengesService {
     const scores = JSON.parse(challenge.scores || '{}') as Record<string, number>;
     scores[playerEmail] = (scores[playerEmail] ?? 0) + (correct ? question.points : 0);
     const complete = questionIndex + 1 >= ids.length;
-    const other = challenge.challengerUserEmail.toLowerCase() === playerEmail ? challenge.opponentUserEmail : challenge.challengerUserEmail;
-    const winnerEmail = complete ? (scores[playerEmail] === scores[other] ? null : scores[playerEmail] > (scores[other] ?? 0) ? playerEmail : other) : null;
+    const other = email(challenge.challengerUserEmail) === playerEmail ? email(challenge.opponentUserEmail) : email(challenge.challengerUserEmail);
+    const winnerEmail = complete ? winner(scores, playerEmail, other) : null;
     const result = await this.repository.applyMove({ id, email: playerEmail, expectedVersion, answerIndex, questionIndex, correct, points: correct ? question.points : 0, scores, nextTurn: complete ? playerEmail : other, complete, winnerEmail });
     if (!result) throw new ConflictError('A partida foi alterada. Atualize o estado e tente novamente.');
     const snapshot = await this.publicSnapshot(id, playerEmail);
@@ -170,11 +177,11 @@ export class GameChallengesService {
     const second = first === null ? null : cardIndex;
     const nextMatched = second === null || board[first as number] !== board[second] ? matched : [...matched, first as number, second];
     const complete = nextMatched.length === board.length;
-    const other = challenge.challengerUserEmail.toLowerCase() === playerEmail ? challenge.opponentUserEmail : challenge.challengerUserEmail;
+    const other = email(challenge.challengerUserEmail) === playerEmail ? email(challenge.opponentUserEmail) : email(challenge.challengerUserEmail);
     const nextTurn = second === null || board[first as number] === board[second] ? playerEmail : other;
     const scores = JSON.parse(challenge.scores || '{}') as Record<string, number>;
     if (second !== null && board[first as number] === board[second]) scores[playerEmail] = (scores[playerEmail] ?? 0) + 10;
-    const winnerEmail = complete ? Object.entries(scores).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null : null;
+    const winnerEmail = complete ? winner(scores, playerEmail, other) : null;
     const result = await this.repository.applyMemoryMove({ id: challenge.id, email: playerEmail, expectedVersion: version, cardIndex, firstIndex: second === null ? cardIndex : first, secondIndex: second, matched: nextMatched, nextTurn, scores, complete, winnerEmail });
     if (!result) throw new ConflictError('A partida foi alterada. Atualize o estado e tente novamente.');
     const snapshot = await this.publicSnapshot(challenge.id, playerEmail);

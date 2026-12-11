@@ -16,6 +16,7 @@ type BibleReadingState = {
   wakeLockActive: boolean;
   setTenant: (tenantId: string) => void;
   setTranslation: (translation: BibleTranslation) => void;
+  setReadingReference: (translation: BibleTranslation, bookAbbrev: string, chapter: number) => void;
   setBook: (bookAbbrev: string) => void;
   setChapter: (chapter: number) => void;
   setFontSize: (fontSize: number) => void;
@@ -36,7 +37,8 @@ export const useBibleReadingStore = create<BibleReadingState>()(
       wakeLockSupported: null,
       wakeLockActive: false,
       setTenant: (tenantId) => set((current) => current.tenantId === tenantId ? current : { tenantId, bookAbbrev: null, chapter: 1 }),
-      setTranslation: (translation) => set({ translation, bookAbbrev: null, chapter: 1 }),
+      setTranslation: (translation) => set({ translation }),
+      setReadingReference: (translation, bookAbbrev, chapter) => set({ translation, bookAbbrev, chapter }),
       setBook: (bookAbbrev) => set({ bookAbbrev }),
       setChapter: (chapter) => set({ chapter }),
       setFontSize: (fontSize) => set({ fontSize: Math.min(BIBLE_FONT_SIZE_MAX, Math.max(BIBLE_FONT_SIZE_MIN, fontSize)) }),

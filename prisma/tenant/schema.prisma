@@ -203,6 +203,10 @@ model Material {
   deletedAt   DateTime?
 }
 
+model MaterialCategory {
+  name String @id
+}
+
 model Group {
   id           String    @id @default(cuid())
   name         String

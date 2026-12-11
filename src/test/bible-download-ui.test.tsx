@@ -33,7 +33,7 @@ beforeEach(async () => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   await db.offlineBibleDownloads.clear(); await db.offlineBibleChapters.clear();
   await db.bibleFavorites.clear(); await db.bibleAnnotations.clear();
-  useBibleReadingStore.setState({ translation: 'NVI' });
+  useBibleReadingStore.setState({ translation: 'NVI', bookAbbrev: 'jo', chapter: 3 });
   runtime.download.mockImplementation(async (translation: BibleTranslation) => {
     const ready = record({ translation }); await db.offlineBibleDownloads.put(ready); return ready;
   });
@@ -60,6 +60,7 @@ describe('drawer de versões e downloads da Bíblia', () => {
     fireEvent.click(aa.getByRole('button', { name: 'Usar versão AA para leitura' }));
     expect(aa.getByText('Em uso')).toBeDefined();
     expect(nvi.queryByText('Em uso')).toBeNull();
+    expect(useBibleReadingStore.getState()).toMatchObject({ translation: 'AA', bookAbbrev: 'jo', chapter: 3 });
     expect(runtime.download).not.toHaveBeenCalled();
     await waitFor(() => expect((aa.getByRole('button', { name: 'Baixar AA' }) as HTMLButtonElement).disabled).toBe(false));
   });

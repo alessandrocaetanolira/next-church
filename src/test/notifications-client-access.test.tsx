@@ -14,7 +14,10 @@ vi.mock('@/services/notification-stream', () => ({ openNotificationStream: (hand
 } }));
 vi.mock('@/lib/notification-center', () => ({ initializeNotificationCenter: vi.fn().mockResolvedValue(undefined), upsertNotification: vi.fn() }));
 vi.mock('@/services/presence-api', () => ({ presenceApi: { heartbeat: vi.fn().mockResolvedValue(undefined) } }));
-vi.mock('@/lib/notification-sound', () => ({ playNotificationBeep: vi.fn() }));
+vi.mock('@/lib/notification-sound', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/notification-sound')>(),
+  playNotificationSound: vi.fn(),
+}));
 
 import { NotificationsProvider } from '@/components/providers/NotificationsProvider';
 import { SessionRefreshProvider } from '@/features/auth/session-refresh';
