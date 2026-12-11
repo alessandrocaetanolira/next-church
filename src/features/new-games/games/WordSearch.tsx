@@ -71,6 +71,7 @@ const DIRS: Dir[] = [[0,1],[1,0],[1,1],[0,-1],[-1,0],[-1,-1],[1,-1],[-1,1]];
 export type WordPlacement = { word: string; cells: [number, number][] };
 export const WORD_SEARCH_POINTS_PER_WORD = 10;
 export const WORD_SEARCH_MAX_TIME_BONUS = 40;
+export const WORD_SEARCH_TIME_BONUS_DECAY_SECONDS = 5;
 
 const shuffle = <T,>(items: T[]) => {
   const shuffled = [...items];
@@ -159,6 +160,7 @@ const WordSearchGame = () => {
   const [startCell, setStartCell] = useState<[number, number] | null>(null);
   const [showGiveUpConfirm, setShowGiveUpConfirm] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [completedScore, setCompletedScore] = useState<number | null>(null);
   const [runId] = useState(() => `word-search-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -171,7 +173,7 @@ const WordSearchGame = () => {
 
   const selectingSet = new Set(selecting.map(([r, c]) => `${r},${c}`));
   const potentialScore = puzzle.words.length * WORD_SEARCH_POINTS_PER_WORD
-    + Math.max(0, WORD_SEARCH_MAX_TIME_BONUS - elapsedSeconds);
+    + Math.max(0, WORD_SEARCH_MAX_TIME_BONUS - Math.floor(elapsedSeconds / WORD_SEARCH_TIME_BONUS_DECAY_SECONDS));
 
   const getCellFromEvent = (e: React.TouchEvent | React.MouseEvent): [number, number] | null => {
     const touch = "touches" in e ? e.touches[0] || e.changedTouches[0] : e;
@@ -205,6 +207,7 @@ const WordSearchGame = () => {
 
   const handleStart = useCallback((cell: [number, number] | null) => {
     if (!cell) return;
+    setHasStarted(true);
     setStartCell(cell);
     setSelecting([cell]);
   }, []);
@@ -244,10 +247,10 @@ const WordSearchGame = () => {
   const allFound = !gaveUp && foundWords.size === puzzle.words.length;
 
   useEffect(() => {
-    if (allFound || gaveUp) return;
+    if (!hasStarted || allFound || gaveUp) return;
     const interval = window.setInterval(() => setElapsedSeconds((value) => value + 1), 1000);
     return () => window.clearInterval(interval);
-  }, [allFound, gaveUp]);
+  }, [allFound, gaveUp, hasStarted]);
 
   useEffect(() => {
     if (completedScore === null || gaveUp) return;
