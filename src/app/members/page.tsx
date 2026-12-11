@@ -21,6 +21,7 @@ import { maritalStatusLabels, roleLabels, type ManagedMember, type MemberPresenc
 import { RegistrationShareCard } from '@/features/pastoral/components/RegistrationShareCard';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useDrawer } from '@/components/providers/DrawerProvider';
+import { MobileCreateFab } from '@/components/shared/MobileCreateFab';
 
 type MemberRoleFilter = 'all' | 'ADMIN' | 'PASTOR' | 'LEADER' | 'MEMBER';
 type MemberApprovalFilter = 'all' | 'approved' | 'pending';
@@ -221,7 +222,7 @@ export default function MembersPage() {
                 <QrCode className="mr-2 h-4 w-4" />
                 Convidar
               </Button> : null}
-              {canCreate ? <Button onClick={() => router.push('/members/new')}>
+              {canCreate ? <Button className="hidden min-[1025px]:inline-flex" onClick={() => router.push('/members/new')}>
                 <Plus className="mr-2 h-4 w-4" />
                 Novo Membro
               </Button> : null}
@@ -277,7 +278,7 @@ export default function MembersPage() {
         </>
       )}
 
-      {canCreate ? <Button type="button" size="lg" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-4 z-40 h-16 w-16 rounded-full p-0 shadow-lg lg:hidden" onClick={() => router.push('/members/new')} aria-label="Adicionar membro"><Plus className="h-7 w-7" /><span className="sr-only">Adicionar</span></Button> : null}
+      {canCreate ? <MobileCreateFab label="Adicionar membro" href="/members/new" /> : null}
     </WebPageLayout>
   );
 }

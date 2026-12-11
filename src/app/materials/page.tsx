@@ -18,6 +18,7 @@ import { MaterialFormCreate, MaterialFormEdit } from '@/features/materials/forms
 import { MaterialsWebTable } from '@/features/materials/components/MaterialsWebTable';
 import { MaterialCategoriesDrawer } from '@/features/materials/components/MaterialCategoriesDrawer';
 import { playConfirmationSound } from '@/lib/notification-sound';
+import { MobileCreateFab } from '@/components/shared/MobileCreateFab';
 
 type MaterialItem = Material;
 
@@ -127,7 +128,7 @@ export default function MaterialsPage() {
         {canManageMaterialCategories(user) && <MaterialCategoriesDrawer categories={categories} onChanged={async () => {
           await Promise.all([fetchCategories(), fetchMaterials()]);
         }} />}
-        {canCreate && <Button onClick={() => openDialog()}>
+        {canCreate && <Button className="hidden min-[1025px]:inline-flex" onClick={() => openDialog()}>
           <Plus className="w-4 h-4 mr-2" />
           Novo Material
         </Button>}
@@ -166,6 +167,8 @@ export default function MaterialsPage() {
           </div>
         </DrawerContent>
       </Drawer>
+
+      {canCreate ? <MobileCreateFab label="Novo material" onClick={() => openDialog()} /> : null}
 
       <Drawer open={Boolean(usedMaterial)} onOpenChange={(open) => { if (!open && !registeringUse) setUsedMaterial(null); }}>
         <DrawerContent>

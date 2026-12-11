@@ -18,6 +18,7 @@ import { parkingApi, type ParkingGroup, type ParkingMember, type ParkingSpot } f
 import { ParkingForm } from '@/features/parking/forms';
 import { ParkingWebTable } from '@/features/parking/components/ParkingWebTable';
 import { WebPageLayout } from '@/components/shared/web';
+import { MobileCreateFab } from '@/components/shared/MobileCreateFab';
 
 type GroupOption = ParkingGroup;
 type SpotItem = ParkingSpot;
@@ -200,7 +201,7 @@ export default function ParkingPage() {
               Publicar no Feed
             </Button>
           ) : null}
-          {canCreate ? <Button onClick={() => openDrawer()}>
+          {canCreate ? <Button className="hidden min-[1025px]:inline-flex" onClick={() => openDrawer()}>
             <Plus className="mr-2 h-4 w-4" />
             Nova vaga
           </Button> : null}
@@ -212,6 +213,7 @@ export default function ParkingPage() {
         <Card><CardContent className="space-y-1 pt-4"><p className="text-sm text-muted-foreground">Livres</p><p className="text-2xl font-bold text-success">{groupedStats.free}</p></CardContent></Card>
         <Card><CardContent className="space-y-1 pt-4"><p className="text-sm text-muted-foreground">Ocupadas</p><p className="text-2xl font-bold text-warning">{groupedStats.occupied}</p></CardContent></Card>
       </div>
+      {canCreate ? <MobileCreateFab label="Nova vaga" onClick={() => openDrawer()} /> : null}
 
       <div className="hidden md:block"><ParkingWebTable spots={spots} groups={groups} canUpdate={canUpdate} canDelete={canDelete} onEdit={openDrawer} onToggle={(spot) => void updateStatus(spot, spot.status === 'free' ? 'occupied' : 'free')} onNotify={(spot) => { setMessageSpot(spot); setMessageForm({ title: `Aviso sobre a vaga ${spot.label}`, message: '' }); }} onDelete={(spot) => void deleteSpot(spot.id, spot.groupId)} /></div>
       <div className="grid gap-4 md:hidden md:grid-cols-2 xl:grid-cols-3">

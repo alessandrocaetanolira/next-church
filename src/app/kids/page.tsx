@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Baby, HeartPulse, Plus, Search, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { hasActionPermission } from '@/lib/access-control';
+import { MobileCreateFab } from '@/components/shared/MobileCreateFab';
 import { deleteChild as deleteChildRequest, listKidsOptions, notifyChildResponsibles, publishKidsFeed, type KidsChild, type KidsGroupOption, type KidsMemberOption } from '@/services/kids/kids-api';
 import { KidsWebTable } from '@/features/kids/components/KidsWebTable';
 import { WebPageLayout } from '@/components/shared/web';
@@ -163,7 +164,7 @@ export default function KidsPage() {
               Publicar no Feed
             </Button>
           ) : null}
-          {canCreate ? <Button onClick={() => router.push('/kids/new')}>
+          {canCreate ? <Button className="hidden min-[1025px]:inline-flex" onClick={() => router.push('/kids/new')}>
             <Plus className="mr-2 h-4 w-4" />
             Nova Criança
           </Button> : null}
@@ -171,6 +172,7 @@ export default function KidsPage() {
       </div>
 
       <div className="hidden md:block"><KidsWebTable childrenList={visibleChildren} groups={groups} canUpdate={canUpdate} canDelete={canDelete} onEdit={(child) => router.push(`/kids/${child.id}/edit`)} onNotify={(child) => { setMessageChild(child); setMessageForm({ title: `Aviso sobre ${child.name}`, message: '' }); }} onDelete={(id) => void deleteChild(id)} /></div>
+      {canCreate ? <MobileCreateFab label="Nova criança" href="/kids/new" /> : null}
       <div className="grid gap-4 md:hidden">
         {visibleChildren.map((child) => (
           <Card key={child.id} className="border-border">

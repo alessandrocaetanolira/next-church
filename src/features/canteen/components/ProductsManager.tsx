@@ -18,6 +18,7 @@ import { ProductsWebTable } from '@/features/canteen/components/ProductsWebTable
 import { ProductManagementCard } from './ProductManagementCard';
 import { ProductDetailsDrawer } from './ProductDetailsDrawer';
 import { PriceHistoryReport } from './PriceHistoryReport';
+import { MobileCreateFab } from '@/components/shared/MobileCreateFab';
 
 export function ProductsManager() {
   const { user } = useAuth();
@@ -114,7 +115,7 @@ export function ProductsManager() {
 
           <div className="flex flex-wrap gap-2">
             {user?.role === 'ADMIN' && !user.isPlatformAdmin && <PriceHistoryReport key={user.tenantId} />}
-            {canCreate && <Button onClick={() => router.push('/cantina/products/new')}>
+            {canCreate && <Button className="hidden min-[1025px]:inline-flex" onClick={() => router.push('/cantina/products/new')}>
               <Plus className="mr-2 h-4 w-4" /> Novo
             </Button>}
           </div>
@@ -146,6 +147,8 @@ export function ProductsManager() {
           ) : null}
         </div>
       </div>
+
+      {canCreate ? <MobileCreateFab label="Novo produto" href="/cantina/products/new" /> : null}
 
       <AlertDialog open={Boolean(deleteId)} onOpenChange={(open) => !open && setDeleteId(null)}>
         <AlertDialogContent>

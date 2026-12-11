@@ -14,6 +14,7 @@ import { PLAN_FEATURES } from '@/lib/plan-features';
 import { createAdminPlan, deleteAdminPlan, listAdminPlans, updateAdminPlan, type AdminPlan } from '@/services/admin/plans-api';
 import { WebPageContainer, WebPageHeader } from '@/components/shared/web';
 import { PlansWebTable } from '@/features/admin-plans/components/PlansWebTable';
+import { MobileCreateFab } from '@/components/shared/MobileCreateFab';
 
 type Plan = AdminPlan;
 
@@ -124,7 +125,7 @@ export default function PlansPage() {
       <WebPageContainer size="wide" className="space-y-4 sm:space-y-6">
         <WebPageHeader title="Planos" description="Gerencie preços, limites e recursos das igrejas." actions={
           <DialogTrigger asChild>
-            <Button disabled={saving} onClick={() => { setEditingId(null); setForm(emptyForm); }}><Plus className="mr-2 h-4 w-4" />Novo plano</Button>
+            <Button className="hidden min-[1025px]:inline-flex" disabled={saving} onClick={() => { setEditingId(null); setForm(emptyForm); }}><Plus className="mr-2 h-4 w-4" />Novo plano</Button>
           </DialogTrigger>
         } />
 
@@ -138,6 +139,7 @@ export default function PlansPage() {
           </CardContent>
         </Card>
       </WebPageContainer>
+      <MobileCreateFab label="Novo plano" onClick={() => { setEditingId(null); setForm(emptyForm); setFormOpen(true); }} />
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 min-[1025px]:max-w-3xl max-[1024px]:inset-x-0 max-[1024px]:bottom-0 max-[1024px]:top-auto max-[1024px]:w-full max-[1024px]:max-w-none max-[1024px]:translate-x-0 max-[1024px]:translate-y-0 max-[1024px]:rounded-b-none max-[1024px]:rounded-t-2xl">
         <DialogHeader className="shrink-0 border-b px-4 py-4 pr-10 text-left sm:px-6">
           <DialogTitle>{editingId ? 'Editar plano' : 'Novo plano'}</DialogTitle>

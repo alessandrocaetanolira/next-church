@@ -16,6 +16,7 @@ import { GroupsWebGrid } from '@/features/groups/components/GroupsWebGrid';
 import { GroupsWebTable } from '@/features/groups/components/GroupsWebTable';
 import { WebPageLayout } from '@/components/shared/web';
 import { FilterBar, LoadingState } from '@/components/common';
+import { MobileCreateFab } from '@/components/shared/MobileCreateFab';
 
 type GroupType = 'ministry' | 'team' | 'social_project' | 'kids' | 'parking';
 type GroupCapability = 'fundraising' | 'enrollment' | 'communication' | 'scheduling' | 'checkin';
@@ -172,7 +173,7 @@ function GroupsPageContent() {
           </div>
         </FilterBar>
         {canManage ? (
-          <Button onClick={() => router.push('/groups/new')}>
+          <Button className="hidden min-[1025px]:inline-flex" onClick={() => router.push('/groups/new')}>
             <Plus className="mr-2 h-4 w-4" />
             Novo Grupo
           </Button>
@@ -214,6 +215,8 @@ function GroupsPageContent() {
           </CardContent>
         </Card>
       ) : null}
+
+      {canManage ? <MobileCreateFab label="Novo grupo" href="/groups/new" /> : null}
 
     </WebPageLayout>
   );

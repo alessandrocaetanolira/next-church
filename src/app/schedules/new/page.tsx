@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -57,15 +57,6 @@ export default function NewSchedulePage() {
 
   return (
     <PageShell size="narrow">
-      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">Nova escala</h1>
-          <p className="text-sm text-muted-foreground">Cadastre uma nova tarefa para uma equipe.</p>
-        </div>
-        <Button type="button" variant="ghost" className="-ml-2 self-start sm:ml-0 sm:self-auto" onClick={() => router.push('/schedules')}>
-          <ArrowLeft className="mr-2 h-4 w-4" /> Voltar para escalas
-        </Button>
-      </div>
       <div className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="schedule-title">Título</Label>

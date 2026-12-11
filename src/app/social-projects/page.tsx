@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useUIStore } from '@/features/ui/store';
@@ -9,18 +9,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { hasActionPermission } from '@/lib/access-control';
-import { Heart, Plus, Send, Target } from 'lucide-react';
+import { Heart, Plus, Target } from 'lucide-react';
 import { toast } from 'sonner';
-import { listFundraising, listGroups, publishGroupPost } from '@/services/groups/groups-api';
+import { listFundraising, listGroups } from '@/services/groups/groups-api';
 import { SocialProjectsWebTable } from '@/features/social-projects/components/SocialProjectsWebTable';
 import { WebPageLayout } from '@/components/shared/web';
 import { emptyGroupForm, GroupForm, type GroupFormValue } from '@/features/groups/components/GroupForm';
+import { MobileCreateFab } from '@/components/shared/MobileCreateFab';
 
 const NEW_SOCIAL_PROJECT: GroupFormValue = { ...emptyGroupForm(), type: 'social_project', capabilities: ['fundraising'] };
 
@@ -54,33 +51,14 @@ export default function SocialProjectsPage() {
   const router = useRouter();
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [goalsByGroup, setGoalsByGroup] = useState<Record<string, Goal[]>>({});
-  const [postDrawerOpen, setPostDrawerOpen] = useState(false);
   const [projectDrawerOpen, setProjectDrawerOpen] = useState(false);
-  const [publishingPost, setPublishingPost] = useState(false);
-  const [postForm, setPostForm] = useState({
-    groupId: '',
-    title: '',
-    content: '',
-    pinDays: '0',
-  });
-  const canPublishToFeed = hasActionPermission(user, 'feed', 'share');
   const canCreateProject = hasActionPermission(user, 'social_projects', 'create') && hasActionPermission(user, 'groups', 'create');
 
-  useEffect(() => {
-    setPageTitle('Projetos Sociais');
-    void loadData();
-  }, [setPageTitle]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       const groupsPayload = await listGroups<GroupItem[]>('social_project');
       const nextGroups = Array.isArray(groupsPayload) ? groupsPayload : [];
       setGroups(nextGroups);
-      setPostForm((current) => ({
-        ...current,
-        groupId: current.groupId || nextGroups[0]?.id || '',
-      }));
-
       const entries = await Promise.all(
         nextGroups.map(async (group: GroupItem) => {
           const payload = await listFundraising<Goal[]>(group.id);
@@ -92,41 +70,12 @@ export default function SocialProjectsPage() {
     } catch {
       toast.error('Erro ao carregar projetos sociais.');
     }
-  };
+  }, []);
 
-  const publishToFeed = async () => {
-    if (!postForm.groupId || !postForm.content.trim()) {
-      toast.error('Grupo e conteúdo são obrigatórios.');
-      return;
-    }
-
-    setPublishingPost(true);
-    try {
-      await publishGroupPost({
-          type: 'social_project',
-          share: true,
-          title: postForm.title.trim() || undefined,
-          content: postForm.content.trim(),
-          visibility: 'group',
-          groupId: postForm.groupId,
-          postAsGroup: true,
-          pinDays: Number(postForm.pinDays) || 0,
-        });
-
-      toast.success('Publicação enviada para o feed do projeto social.');
-      setPostDrawerOpen(false);
-      setPostForm((current) => ({
-        ...current,
-        title: '',
-        content: '',
-        pinDays: '0',
-      }));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Erro ao publicar aviso.');
-    } finally {
-      setPublishingPost(false);
-    }
-  };
+  useEffect(() => {
+    setPageTitle('Projetos Sociais');
+    void loadData();
+  }, [loadData, setPageTitle]);
 
   const projectCards = useMemo(
     () =>
@@ -139,13 +88,9 @@ export default function SocialProjectsPage() {
 
   return (
     <WebPageLayout>
-      {(canCreateProject || (canPublishToFeed && groups.length > 0)) && (
+      {canCreateProject && (
         <div className="flex flex-wrap justify-end gap-2">
-          {canPublishToFeed && groups.length > 0 && <Button variant="outline" onClick={() => setPostDrawerOpen(true)}>
-            <Send className="mr-2 h-4 w-4" />
-            Publicar no Feed
-          </Button>}
-          {canCreateProject && <Button onClick={() => setProjectDrawerOpen(true)}><Plus className="mr-2 h-4 w-4" />Novo projeto social</Button>}
+          <Button className="hidden min-[1025px]:inline-flex" onClick={() => setProjectDrawerOpen(true)}><Plus className="mr-2 h-4 w-4" />Novo projeto social</Button>
         </div>
       )}
       {projectCards.length === 0 ? (
@@ -236,52 +181,7 @@ export default function SocialProjectsPage() {
           </div>
         </DrawerContent>
       </Drawer>}
-
-      <Drawer open={postDrawerOpen} onOpenChange={setPostDrawerOpen}>
-        <DrawerContent className="max-h-[92vh]">
-          <DrawerHeader>
-            <DrawerTitle>Publicar no Feed</DrawerTitle>
-          </DrawerHeader>
-          <div className="space-y-4 overflow-y-auto px-4 pb-6">
-            <div className="space-y-2">
-              <Label>Projeto social</Label>
-              <Select value={postForm.groupId} onValueChange={(value) => setPostForm((current) => ({ ...current, groupId: value }))}>
-                <SelectTrigger><SelectValue placeholder="Selecione um projeto" /></SelectTrigger>
-                <SelectContent>
-                  {groups.map((group) => (
-                    <SelectItem key={group.id} value={group.id}>{group.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Título</Label>
-              <Input value={postForm.title} onChange={(event) => setPostForm((current) => ({ ...current, title: event.target.value }))} placeholder="Título da publicação" />
-            </div>
-            <div className="space-y-2">
-              <Label>Conteúdo</Label>
-              <Textarea value={postForm.content} onChange={(event) => setPostForm((current) => ({ ...current, content: event.target.value }))} rows={5} />
-            </div>
-            <div className="space-y-2">
-              <Label>Fixar por quantos dias</Label>
-              <Select value={postForm.pinDays} onValueChange={(value) => setPostForm((current) => ({ ...current, pinDays: value }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0">Não fixar</SelectItem>
-                  <SelectItem value="1">1 dia</SelectItem>
-                  <SelectItem value="3">3 dias</SelectItem>
-                  <SelectItem value="7">7 dias</SelectItem>
-                  <SelectItem value="15">15 dias</SelectItem>
-                  <SelectItem value="30">30 dias</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <Button className="w-full" onClick={() => void publishToFeed()} disabled={publishingPost}>
-              {publishingPost ? 'Publicando...' : 'Publicar em nome do projeto social'}
-            </Button>
-          </div>
-        </DrawerContent>
-      </Drawer>
+      {canCreateProject && <MobileCreateFab label="Novo projeto social" onClick={() => setProjectDrawerOpen(true)} />}
     </WebPageLayout>
   );
 }
