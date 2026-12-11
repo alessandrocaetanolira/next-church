@@ -84,19 +84,22 @@ describe('transações reais da cantina', () => {
     expect(await prisma.sale.count()).toBe(count);
   });
 
-  it('revalida indisponibilidade, preço e abertura ao aprovar, sem alterar o pedido', async () => {
+  it('revalida indisponibilidade e abertura ao aprovar e preserva o preço registrado', async () => {
     const product = await prisma.product.create({ data: { name: 'Revalidar', category: 'Lanches', price: 5, cost: 1, stock: 2 } });
     const pending = await repository.create({ total: 5, paymentMethod: 'pending', orderStatus: 'pending',
       items: [{ productId: product.id, name: product.name, quantity: 1, price: 5 }], memberId: null, memberName: null, createdBy: 'teste' });
     await prisma.product.update({ where: { id: product.id }, data: { availableToday: false } });
     await expect(repository.approve(pending.id, 'pix', 'teste')).rejects.toThrow('não está disponível');
     await prisma.product.update({ where: { id: product.id }, data: { availableToday: true, price: 6 } });
-    await expect(repository.approve(pending.id, 'pix', 'teste')).rejects.toThrow('preço');
-    await prisma.product.update({ where: { id: product.id }, data: { price: 5 } });
     await prisma.canteenSettings.update({ where: { id: 'default' }, data: { isOpen: false } });
     await expect(repository.approve(pending.id, 'pix', 'teste')).rejects.toThrow('fechada');
     expect((await prisma.sale.findUniqueOrThrow({ where: { id: pending.id } })).paymentMethod).toBe('pending');
     expect((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stock).toBe(2);
+    await prisma.canteenSettings.update({ where: { id: 'default' }, data: { isOpen: true } });
+    const approved = await repository.approve(pending.id, 'pix', 'teste');
+    expect(approved).toMatchObject({ total: 5, paymentMethod: 'pix' });
+    expect(JSON.parse(approved!.items)).toEqual(pending.items);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stock).toBe(1);
   });
 
   it('soma itens repetidos e impede estoque negativo ou total adulterado', async () => {

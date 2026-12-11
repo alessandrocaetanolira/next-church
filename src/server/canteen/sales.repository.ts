@@ -168,7 +168,7 @@ export class CanteenSalesRepository {
       }
       const items = normalizeSaleItems(JSON.parse(current.items || '[]'));
       const products = await tx.product.findMany({ where: { id: { in: items.map((item) => item.productId) } } });
-      const validated = validateSaleProducts(items, current.total, products);
+      const validated = validateSaleProducts(items, current.total, products, 'confirmed-order');
       if (current.memberId) {
         const member = await tx.member.findFirst({ where: { id: current.memberId, active: true, approved: true, deletedAt: null } });
         if (!member) throw new ConflictError('O membro do pedido não está ativo ou aprovado.');

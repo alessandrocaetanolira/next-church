@@ -1,12 +1,13 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanteenContainer } from '@/features/canteen/components/CanteenContainer';
 import { getRoleDefaultPermissions } from '@/lib/permission-catalog';
 
 const state = vi.hoisted(() => ({
   user: { id: 'user-a', tenantId: 'tenant-a', role: 'MEMBER', permissions: [] as string[], planFeatures: ['canteen'] },
-  query: '', replace: vi.fn(), syncSales: vi.fn(), syncMembers: vi.fn(), notifications: [],
+  query: '', replace: vi.fn(), syncSales: vi.fn(), syncMembers: vi.fn(), notifications: [], shiftGet: vi.fn(), shiftPatch: vi.fn(),
 }));
+vi.mock('@/lib/api', () => ({ apiClient: { get: state.shiftGet, patch: state.shiftPatch } }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/cantina', useSearchParams: () => new URLSearchParams(state.query), useRouter: () => ({ replace: state.replace }) }));
 vi.mock('@/features/auth/hooks/useAuth', () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock('@/hooks/use-notification-center', () => ({ useNotificationCenter: () => ({ notifications: state.notifications }) }));
@@ -85,7 +86,31 @@ describe('menu operacional versus carrinho do comprador', () => {
     expect(screen.getByRole('tablist')).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Carrinho' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('button', { name: 'Voltar à operação' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Fechar cantina' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Gerenciar escala' })).toBeDefined();
+  });
+
+  it('permite adicionar um reforço de fora da equipe durante o turno', async () => {
+    state.user.role = 'ADMIN';
+    state.shiftGet.mockResolvedValue({
+      active: { id: 'shift-a', teamId: 'team-a', revision: 2, memberIds: ['op-a'] },
+      teams: [{ id: 'team-a', name: 'Café' }],
+      candidates: [
+        { id: 'op-a', name: 'Operadora', canOperate: true, teamIds: ['team-a'] },
+        { id: 'op-b', name: 'Reforço', canOperate: true, teamIds: [] },
+      ],
+      history: [],
+    });
+    state.shiftPatch.mockResolvedValue({ action: 'edit' });
+    render(<CanteenContainer />);
+    fireEvent.click(screen.getByRole('button', { name: 'Gerenciar escala' }));
+    expect(await screen.findByRole('checkbox', { name: /Operadora/ })).toBeDefined();
+    expect(screen.queryByRole('checkbox', { name: /Reforço/ })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Mostrar pessoas/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Reforço/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar escala' }));
+    await waitFor(() => expect(state.shiftPatch).toHaveBeenCalledWith('/api/canteen/shifts', {
+      action: 'edit', shiftId: 'shift-a', revision: 2, teamId: 'team-a', memberIds: ['op-a', 'op-b'],
+    }));
   });
 
   it('revogação recebida por SSE elimina imediatamente abas antigas sem logout', () => {

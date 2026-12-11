@@ -28,6 +28,7 @@ import { ProductDetailsDrawer } from './ProductDetailsDrawer';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { getCanteenAccess } from '@/lib/canteen/access';
 import { useSubmitPersonalOrder } from '../hooks/use-submit-personal-order';
+import { useRefreshCartPrices } from '../hooks/use-refresh-cart-prices';
 import { MyOrdersDrawer } from './MyOrdersDrawer';
 
 interface CartContentProps {
@@ -107,6 +108,7 @@ export function CanteenCartView() {
   const [search, setSearch] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
   const operation = useCanteenStatus(canUseCart);
+  useRefreshCartPrices(user?.tenantId, cartReady, operation.status.isOpen ? operation.status.openedAt : null);
   const { submitOrder, submitting } = useSubmitPersonalOrder(operation, cartReady);
   const cartCount = items.reduce((sum, item) => sum + item.quantity, 0);
 

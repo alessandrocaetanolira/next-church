@@ -28,6 +28,7 @@ interface CartStore {
   incrementItem: (productId: string) => void;
   decrementItem: (productId: string) => void;
   removeItem: (productId: string) => void;
+  refreshPrices: (ownerKey: string, products: ReadonlyMap<string, number>) => boolean;
   clearCart: () => void;
   total: number;
 }
@@ -106,6 +107,20 @@ export const useCartStore = create<CartStore>()(persist((set) => ({
     const items = state.items.filter(i => i.productId !== productId);
     return setActiveItems(state, items);
   }),
+  refreshPrices: (ownerKey, products) => {
+    let changed = false;
+    set((state) => {
+      if (state.activeOwnerKey !== ownerKey) return state;
+      const items = state.items.map((item) => {
+        const price = products.get(item.productId);
+        if (price === undefined || price === item.price) return item;
+        changed = true;
+        return { ...item, price };
+      });
+      return changed ? setActiveItems(state, items) : state;
+    });
+    return changed;
+  },
   clearCart: () => set((state) => setActiveItems(state, [], { remove: true })),
 }), {
   name: 'church-canteen-carts-v1',

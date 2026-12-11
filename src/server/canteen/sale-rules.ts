@@ -36,8 +36,8 @@ export function normalizeSaleItems(input: unknown): ValidatedSaleItem[] {
   return [...items.values()];
 }
 
-/** Regras únicas para pedido pendente, venda e aprovação; preço/nome vêm do catálogo oficial do tenant. */
-export function validateSaleProducts(input: unknown, submittedTotal: number, products: SaleProduct[]) {
+/** Na aprovação, os preços já validados na criação continuam valendo. */
+export function validateSaleProducts(input: unknown, submittedTotal: number, products: SaleProduct[], pricing: 'catalog' | 'confirmed-order' = 'catalog') {
   const items = normalizeSaleItems(input);
   const catalog = new Map(products.map((product) => [product.id, product]));
   let totalCents = 0;
@@ -46,11 +46,11 @@ export function validateSaleProducts(input: unknown, submittedTotal: number, pro
     if (!product || product.deletedAt) throw new ConflictError('Um produto do carrinho não está mais disponível. Atualize o carrinho.');
     if (!product.active || !product.availableToday) throw new ConflictError(`${product.name} não está disponível para pedidos.`);
     if (product.stock < item.quantity) throw new ConflictError(`Estoque insuficiente para ${product.name}.`);
-    const priceCents = cents(product.price);
-    if (cents(item.price) !== priceCents) throw new ConflictError(`O preço de ${product.name} mudou. Revise o carrinho.`);
+    const priceCents = cents(pricing === 'catalog' ? product.price : item.price);
+    if (pricing === 'catalog' && cents(item.price) !== priceCents) throw new ConflictError(`O preço de ${product.name} mudou. Revise o carrinho.`);
     totalCents += priceCents * item.quantity;
     if (!Number.isSafeInteger(totalCents)) throw new ValidationError('Total do pedido inválido.');
-    return { ...item, name: product.name, price: priceCents / 100 };
+    return pricing === 'catalog' ? { ...item, name: product.name, price: priceCents / 100 } : item;
   });
   if (cents(submittedTotal) !== totalCents) throw new ConflictError('O total do pedido diverge dos produtos. Revise o carrinho.');
   return { items: validatedItems, total: totalCents / 100 };

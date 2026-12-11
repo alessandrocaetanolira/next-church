@@ -22,6 +22,7 @@ import { useAuth } from '@/features/auth/hooks/useAuth';
 import { useCartStore } from '../store/useCartStore';
 import { useCanteenStatus } from '../hooks/use-canteen-status';
 import { useCanteenCartOwner } from '../hooks/use-canteen-cart-owner';
+import { useRefreshCartPrices } from '../hooks/use-refresh-cart-prices';
 import { syncCanteenMembersFromServer } from '../lib/sync-members';
 import { CanteenStatusNotice } from './CanteenStatusNotice';
 import { getCanteenAccess } from '@/lib/canteen/access';
@@ -51,6 +52,7 @@ export function CanteenCheckout() {
   const [sendToPrep, setSendToPrep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const operation = useCanteenStatus(canSell);
+  useRefreshCartPrices(tenantId, cartReady, operation.status.isOpen ? operation.status.openedAt : null);
   const cartCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleCheckout = async () => {

@@ -20,7 +20,6 @@ import { LoyaltySettings } from '@/features/settings/components/LoyaltySettings'
 import { ShoppingCart, ChefHat, Package, Receipt, BellPlus, Award } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
 import { db } from '@/lib/db';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/hooks/useAuth';
@@ -30,6 +29,7 @@ import { useNotificationCenter } from '@/hooks/use-notification-center';
 import { syncCanteenSalesFromServer } from '@/features/canteen/lib/sync-sales';
 import { syncCanteenMembersFromServer } from '@/features/canteen/lib/sync-members';
 import { CanteenStatusBanner } from './CanteenStatusBanner';
+import { CanteenShiftDialog } from './CanteenShiftDialog';
 
 export function CanteenContainer() {
   const { user } = useAuth();
@@ -42,8 +42,8 @@ export function CanteenContainer() {
   const tabFromUrl = searchParams.get('tab');
   const activeTab = resolveCanteenView(user, tabFromUrl);
   const operation = useCanteenStatus(canBrowse || canOperate || canSell);
-  const { status: canteenStatus, loading: loadingStatus, updating: updatingStatus, confirmed: statusConfirmed,
-    error: statusError, refresh: refreshStatus, setOpen } = operation;
+  const { status: canteenStatus, loading: loadingStatus, confirmed: statusConfirmed,
+    error: statusError, refresh: refreshStatus } = operation;
   const tenantId = user?.tenantId ?? '';
   const sales = useLiveQuery(() => tenantId ? db.sales.filter((sale) => sale.tenantId === tenantId && !sale.deletedAt).toArray() : [], [tenantId]) ?? [];
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
@@ -56,16 +56,6 @@ export function CanteenContainer() {
       sale.orderStatus === 'preparing'
   ).length;
   const queryString = useMemo(() => searchParams.toString(), [searchParams]);
-
-  const toggleCanteen = async () => {
-    if (!canOperate || updatingStatus || loadingStatus || !statusConfirmed) return;
-    try {
-      await setOpen(!canteenStatus.isOpen);
-    } catch {
-      await refreshStatus();
-      toast.error('Não foi possível confirmar a alteração da cantina. Verifique o status e tente novamente.');
-    }
-  };
 
   const refreshSales = useCallback(async () => {
     if (!canViewSales && !canOperate) return;
@@ -133,11 +123,9 @@ export function CanteenContainer() {
   return (
     <div className="space-y-4">
       {activeTab !== 'none' ? <CanteenStatusBanner operation={operation} /> : null}
-      {canOperate ? <div className="flex flex-wrap justify-end gap-2">
+      {user?.role === 'ADMIN' && !user.isPlatformAdmin ? <div className="flex flex-wrap justify-end gap-2">
           {statusError ? <Button size="sm" variant="outline" disabled={loadingStatus} onClick={() => void refreshStatus()}>Tentar novamente</Button> : null}
-          <Button size="sm" variant={canteenStatus.isOpen ? 'outline' : 'default'} onClick={() => void toggleCanteen()} disabled={updatingStatus || loadingStatus || !statusConfirmed}>
-            {updatingStatus ? 'Atualizando...' : canteenStatus.isOpen ? 'Fechar cantina' : 'Abrir cantina'}
-          </Button>
+          {statusConfirmed && <CanteenShiftDialog key={user.tenantId} userId={user.id} isOpen={canteenStatus.isOpen} onChanged={refreshStatus} />}
       </div> : null}
     {activeTab === 'none' ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">Você não tem acesso à Cantina.</p>
       : operationalTabs.length === 0 ? activeTab === 'cart' ? <CanteenCartView /> : <CatalogView />

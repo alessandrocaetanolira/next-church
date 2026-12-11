@@ -37,6 +37,24 @@ describe('carrinho persistido da cantina', () => {
     expect(useCartStore.getState().items).toHaveLength(1);
   });
 
+  it('recalcula e persiste os preços apenas no carrinho que iniciou a consulta', () => {
+    const cart = useCartStore.getState();
+    cart.selectOwner({ tenantId: 'church-a', userId: 'user-a', mode: 'purchase' });
+    cart.addItem({ productId: 'water', name: 'Água', price: 3, quantity: 2 });
+    const ownerKey = useCartStore.getState().activeOwnerKey!;
+    const prices = new Map([['water', 4.5]]);
+
+    expect(cart.refreshPrices(ownerKey, prices)).toBe(true);
+    expect(useCartStore.getState().total).toBe(9);
+    expect(useCartStore.getState().carts[ownerKey].items[0].price).toBe(4.5);
+    expect(cart.refreshPrices(ownerKey, prices)).toBe(false);
+
+    cart.selectOwner({ tenantId: 'church-b', userId: 'user-a', mode: 'purchase' });
+    cart.addItem({ productId: 'water', name: 'Água', price: 5, quantity: 1 });
+    expect(cart.refreshPrices(ownerKey, prices)).toBe(false);
+    expect(useCartStore.getState().total).toBe(5);
+  });
+
   it('separa compra pessoal e venda operacional do mesmo usuário sem perder a chave antiga', () => {
     const owner = { tenantId: 'church-a', userId: 'operator-a' };
     useCartStore.getState().selectOwner(owner);

@@ -7,6 +7,7 @@ import { getGlobalClient } from '@/lib/prisma-factory';
 import { getTenantPwaIconUrl } from '@/lib/branding/pwa-assets';
 import { serverLogger } from '@/lib/server/logger';
 import { CANTEEN_PURCHASE_HREF } from '@/lib/canteen/navigation';
+import { CanteenShiftRepository } from '@/server/canteen/shift.repository';
 
 /**
  * Mensagem normalizada produzida por qualquer módulo de negócio.
@@ -37,23 +38,6 @@ export type NotificationCommand = {
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
-}
-
-async function getCanteenRecipientEmails(prisma: PrismaClient) {
-  const rows = await prisma.$queryRawUnsafe<Array<{ email: string }>>(
-    `
-      SELECT DISTINCT email
-      FROM "User"
-      WHERE active = 1
-        AND deletedAt IS NULL
-        AND (
-          UPPER(COALESCE(role, '')) IN ('ADMIN', 'PASTOR', 'CANTEEN')
-          OR UPPER(COALESCE(permissions, '')) LIKE '%CANTEEN%'
-        )
-    `
-  );
-
-  return Array.from(new Set(rows.map((row) => normalizeEmail(row.email)).filter(Boolean)));
 }
 
 async function getActiveUserEmails(prisma: PrismaClient) {
@@ -408,7 +392,7 @@ export async function notifyCanteenNewOrder(
     total: number;
   }
 ) {
-  const recipients = await getCanteenRecipientEmails(prisma);
+  const recipients = await new CanteenShiftRepository(prisma).operatorEmails();
   if (!recipients.length) return;
 
   await sendNotification(prisma, tenantId, {
@@ -501,7 +485,7 @@ export async function publishCanteenOrderArchived(
   tenantId: string,
   sale: { id: string },
 ) {
-  const recipients = await getCanteenRecipientEmails(prisma);
+  const recipients = await new CanteenShiftRepository(prisma).operatorEmails();
   const createdAt = new Date().toISOString();
 
   for (const userEmail of recipients) {

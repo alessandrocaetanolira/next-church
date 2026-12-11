@@ -33,7 +33,7 @@ export function pushSync(user: SyncPushUser | null | undefined, input: unknown) 
       const id = typeof change.data.id === 'string' ? change.data.id : '';
       if (!id.trim()) throw new ValidationError('Identificador do produto é obrigatório.');
       if (change.action === 'create') return products.create(change.data);
-      if (change.action === 'update') return products.update(id, change.data);
+      if (change.action === 'update') return products.update(id, change.data, { id: user.id, name: actor });
       return products.remove(id);
     }
     if (change.module === 'tasks') return new TasksService(new TasksRepository(tx)).sync(change.action, change.data);

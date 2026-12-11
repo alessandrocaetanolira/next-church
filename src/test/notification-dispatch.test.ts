@@ -15,12 +15,13 @@ vi.mock('@/server/notifications/push-subscriptions.repository', () => ({
 vi.mock('@/lib/branding/pwa-assets', () => ({ getTenantPwaIconUrl: vi.fn().mockReturnValue('/pwa-192x192.png') }));
 vi.mock('@/lib/server/logger', () => ({ serverLogger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 
-import { notifyMemberCreditUpdate, sendNotification } from '@/lib/server/notification-service';
+import { notifyCanteenNewOrder, notifyMemberCreditUpdate, sendNotification } from '@/lib/server/notification-service';
 
 describe('dispatcher compartilhado de notificações', () => {
   const prisma = {
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn(),
+    $queryRaw: vi.fn(),
   };
 
   beforeEach(() => {
@@ -93,5 +94,20 @@ describe('dispatcher compartilhado de notificações', () => {
       sourceId: 'credit-1',
       senderEmail: 'admin@test.local',
     }));
+  });
+
+  it('envia o aviso de novo pedido por SSE e Push aos operadores da escala', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([
+      { email: 'operator@test.local', role: 'MEMBER', permissions: 'canteen:operate' },
+      { email: 'cash@test.local', role: 'MEMBER', permissions: 'canteen:sell' },
+      { email: 'buyer@test.local', role: 'MEMBER', permissions: 'canteen:order' },
+    ]);
+    const subscription = { endpoint: 'https://push.test', userEmail: 'operator@test.local' };
+    listByEmails.mockResolvedValueOnce([subscription]);
+    await notifyCanteenNewOrder(prisma as never, 'igreja-teste', { id: 'pedido-a', memberName: 'Comprador', total: 5 });
+    expect(publishTenantEvent).toHaveBeenCalledOnce();
+    expect(publishTenantEvent).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'igreja-teste', userEmail: 'operator@test.local', type: 'canteen-order-new' }));
+    expect(listByEmails).toHaveBeenCalledWith(['operator@test.local']);
+    expect(pushSend).toHaveBeenCalledWith([subscription], expect.objectContaining({ title: 'Novo pedido na cantina' }));
   });
 });

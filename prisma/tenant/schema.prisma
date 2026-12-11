@@ -103,6 +103,23 @@ model Sale {
   deletedAt     DateTime?
 }
 
+model CanteenPriceChange {
+  id            String   @id @default(cuid())
+  productId     String
+  productName   String
+  previousPrice Float
+  price         Float
+  previousCost  Float
+  cost          Float
+  actorId       String?
+  actorName     String
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([productId, createdAt])
+}
+
 model CreditTransaction {
   id         String    @id @default(cuid())
   memberId   String
@@ -394,4 +411,37 @@ model CanteenSettings {
   updatedBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model CanteenShift {
+  id         String   @id @default(cuid())
+  openedById String?
+  closedById String?
+  teamId     String?
+  openedAt   DateTime @default(now())
+  closedAt   DateTime?
+  revision   Int      @default(0)
+  members    CanteenShiftMember[]
+  changes    CanteenShiftChange[]
+}
+
+model CanteenShiftChange {
+  shiftId   String
+  revision  Int
+  action    String
+  actorId   String
+  actorName String
+  roster    String
+  createdAt DateTime @default(now())
+  shift     CanteenShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@id([shiftId, revision])
+}
+
+model CanteenShiftMember {
+  shiftId String
+  userId  String
+  shift   CanteenShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@id([shiftId, userId])
 }

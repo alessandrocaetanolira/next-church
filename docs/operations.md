@@ -171,6 +171,13 @@ em texto ou tokens para fazer essa conferência.
 
 ## Sincronização offline da Cantina
 
+A escala do turno e o histórico de preços ficam no banco de cada igreja. Antes de
+publicar a versão que usa essas tabelas, use o orquestrador de migrations de tenant
+com backup descrito acima. Se a Cantina estiver aberta na migração, o turno é
+preservado e um administrador da igreja deve conferir a equipe em **Gerenciar
+escala**. As notificações operacionais de novos pedidos usam a escala ativa, com
+revalidação das permissões dos destinatários.
+
 Pedidos criados ou operados sem conexão são persistidos no Dexie do dispositivo:
 
 - `sales` mantém a representação local do pedido e o estado `_status: pending`;

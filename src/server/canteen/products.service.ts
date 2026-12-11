@@ -60,11 +60,14 @@ export class CanteenProductsService {
     return this.repository.create({ id, ...data });
   }
 
-  async update(id: string, input: unknown) {
+  async update(id: string, input: unknown, actor: { id?: string | null; name: string } = { name: 'Sistema' }) {
     await this.assertExists(id);
     const data = await this.normalize(input, false);
-    return this.repository.update(id, data);
+    const { reason } = (input && typeof input === 'object' ? input : {}) as { reason?: unknown };
+    return this.repository.update(id, data, { ...actor, reason: text(reason).slice(0, 500) || null });
   }
+
+  listPriceChanges() { return this.repository.listPriceChanges(); }
 
   async remove(id: string) {
     // Exclusões podem ser reenviadas pela fila offline. Se o produto já foi

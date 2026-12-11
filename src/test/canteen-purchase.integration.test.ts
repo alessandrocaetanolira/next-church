@@ -7,6 +7,10 @@ import path from 'node:path';
 import { PrismaClient } from '@/generated/prisma-tenant';
 import { POST as createSale } from '@/app/api/canteen/sales/route';
 import { GET as exportSales } from '@/app/api/canteen/sales/export/route';
+import { PUT as updateProduct } from '@/app/api/canteen/products/[id]/route';
+import { GET as priceHistory } from '@/app/api/canteen/products/price-history/route';
+import { GET as getShift, PATCH as changeShift } from '@/app/api/canteen/shifts/route';
+import { CanteenShiftRepository } from '@/server/canteen/shift.repository';
 import { POST as syncPush } from '@/app/api/sync/push/route';
 import { GET as syncPull } from '@/app/api/sync/pull/route';
 import { CanteenSalesService } from '@/server/canteen/sales.service';
@@ -20,6 +24,7 @@ vi.mock('@/lib/prisma-factory', () => ({ getTenantClient: mocks.client }));
 vi.mock('@/lib/server/notification-service', () => ({
   notifyCanteenNewOrder: mocks.notify, notifyMemberCreditUpdate: vi.fn(),
   notifyMemberOrderUpdate: vi.fn(), publishCanteenOrderArchived: vi.fn(),
+  notifyCanteenOpened: vi.fn(),
 }));
 
 describe('compra pessoal real por API e sincronização, isolada por tenant', () => {
@@ -105,6 +110,85 @@ describe('compra pessoal real por API e sincronização, isolada por tenant', ()
     expect(await a.creditTransaction.count()).toBe(0);
     expect(await b.sale.count()).toBe(0);
     expect(mocks.notify).toHaveBeenCalledOnce();
+  });
+
+  it('trava o preço durante o expediente e registra a alteração apenas no relatório da igreja', async () => {
+    const updatePrice = () => updateProduct(new Request('http://localhost/api/canteen/products/water', {
+      method: 'PUT', body: JSON.stringify({ price: 6, reason: 'Reajuste' }),
+    }), { params: Promise.resolve({ id: 'water' }) });
+    mocks.auth.mockResolvedValue({ user: { ...buyer, role: 'ADMIN', name: 'Administradora' } });
+    expect((await updatePrice()).status).toBe(409);
+    expect((await a.product.findUniqueOrThrow({ where: { id: 'water' } })).price).toBe(5);
+    await a.canteenSettings.update({ where: { id: 'default' }, data: { isOpen: false } });
+    try {
+      expect((await updatePrice()).status).toBe(200);
+      const report = await priceHistory();
+      expect(await report.json()).toEqual([
+        expect.objectContaining({ previousPrice: 5, price: 6, actorName: 'Administradora', reason: 'Reajuste' }),
+      ]);
+      mocks.auth.mockResolvedValue({ user: { ...buyer, role: 'ADMIN', tenantId: 'tenant-b' } });
+      expect(await (await priceHistory()).json()).toEqual([]);
+      mocks.auth.mockResolvedValue({ user: { ...buyer, permissions: ['canteen:manage_products'] } });
+      expect((await priceHistory()).status).toBe(403);
+    } finally {
+      await a.product.update({ where: { id: 'water' }, data: { price: 5 } });
+      await a.$executeRaw`DELETE FROM "CanteenPriceChange"`;
+    }
+  });
+
+  it('reaproveita equipe, admite reforço e registra abertura, edição e encerramento por admins diferentes', async () => {
+    const send = (body: unknown) => changeShift(new Request('http://localhost/api/canteen/shifts', { method: 'PATCH', body: JSON.stringify(body) }));
+    const firstAdmin = { ...buyer, id: 'owner-admin', role: 'ADMIN', name: 'Primeira administradora' };
+    const secondAdmin = { ...buyer, id: 'other-admin', role: 'ADMIN', name: 'Segundo administrador' };
+    const openShift = { action: 'open', teamId: 'coffee-team', memberIds: ['team-worker', 'extra-worker', 'cash-worker'] };
+    expect((await send(openShift)).status).toBe(403);
+    await a.canteenSettings.update({ where: { id: 'default' }, data: { isOpen: false } });
+    await a.group.create({ data: { id: 'coffee-team', name: 'Café', type: 'team' } });
+    await a.groupMember.create({ data: { groupId: 'coffee-team', memberId: 'self' } });
+    await a.user.createMany({ data: [
+      { id: 'team-worker', email: 'team-worker@test.local', name: 'Operadora', linkedMemberId: 'self', permissions: 'canteen:operate' },
+      { id: 'extra-worker', email: 'extra-worker@test.local', name: 'Reforço', permissions: 'canteen:operate' },
+      { id: 'cash-worker', email: 'cash-worker@test.local', name: 'Caixa', permissions: 'canteen:sell' },
+      { id: 'buyer-only', email: 'buyer-only@test.local', name: 'Cliente', permissions: 'canteen:order' },
+    ] });
+    mocks.auth.mockResolvedValue({ user: firstAdmin });
+    expect((await send({ ...openShift, memberIds: ['cash-worker'] })).status).toBe(422);
+    expect((await send({ ...openShift, memberIds: ['team-worker', 'buyer-only'] })).status).toBe(422);
+    expect((await send(openShift)).status).toBe(200);
+    expect((await send(openShift)).status).toBe(409);
+    expect((await a.canteenSettings.findUniqueOrThrow({ where: { id: 'default' } })).isOpen).toBe(true);
+
+    const repository = new CanteenShiftRepository(a);
+    expect(await repository.operatorEmails()).toEqual(expect.arrayContaining(['team-worker@test.local', 'extra-worker@test.local']));
+    expect(await repository.operatorEmails()).toHaveLength(2);
+    const initial = await (await getShift()).json();
+    expect(initial.candidates).toContainEqual(expect.objectContaining({ id: 'team-worker', teamIds: ['coffee-team'] }));
+    const { id: shiftId, revision } = initial.active;
+
+    mocks.auth.mockResolvedValue({ user: { ...secondAdmin, tenantId: 'tenant-b' } });
+    expect((await (await getShift()).json()).active).toBeNull();
+    expect((await send({ action: 'close', shiftId, revision })).status).toBe(409);
+
+    mocks.auth.mockResolvedValue({ user: secondAdmin });
+    expect((await send({ ...openShift, action: 'edit', shiftId, revision, memberIds: ['extra-worker'] })).status).toBe(200);
+    expect(await repository.operatorEmails()).toEqual(['extra-worker@test.local']);
+    await a.user.update({ where: { id: 'extra-worker' }, data: { permissions: 'canteen:order' } });
+    expect(await repository.operatorEmails()).toEqual([]);
+    expect((await send({ action: 'close', shiftId, revision })).status).toBe(409);
+    expect((await send({ action: 'close', shiftId, revision: revision + 1 })).status).toBe(200);
+    expect((await a.canteenSettings.findUniqueOrThrow({ where: { id: 'default' } })).isOpen).toBe(false);
+    const { history } = await (await getShift()).json();
+    expect(history.map(({ action, actorName }: { action: string; actorName: string }) => [action, actorName])).toEqual([
+      ['close', 'Segundo administrador'], ['edit', 'Segundo administrador'], ['open', 'Primeira administradora'],
+    ]);
+    expect(history[2].roster.members.map(({ id }: { id: string }) => id)).toEqual(expect.arrayContaining(openShift.memberIds));
+    expect(history[1].roster.members).toEqual([{ id: 'extra-worker', name: 'Reforço' }]);
+
+    expect((await send({ ...openShift, memberIds: ['team-worker'] })).status).toBe(200);
+    const reopened = await repository.active();
+    expect(reopened?.id).not.toBe(shiftId);
+    expect(await repository.operatorEmails()).toEqual(['team-worker@test.local']);
+    expect((await send({ action: 'close', shiftId: reopened?.id, revision: reopened?.revision })).status).toBe(200);
   });
 
   it('o mesmo ID no outro tenant usa o preço e membro daquele tenant, sem cruzar bancos', async () => {

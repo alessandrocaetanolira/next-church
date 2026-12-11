@@ -17,6 +17,7 @@ import { deleteCanteenProduct, updateCanteenProduct } from '@/services/canteen/p
 import { ProductsWebTable } from '@/features/canteen/components/ProductsWebTable';
 import { ProductManagementCard } from './ProductManagementCard';
 import { ProductDetailsDrawer } from './ProductDetailsDrawer';
+import { PriceHistoryReport } from './PriceHistoryReport';
 
 export function ProductsManager() {
   const { user } = useAuth();
@@ -111,9 +112,12 @@ export function ProductsManager() {
             />
           </div>
 
-          {canCreate ? <Button onClick={() => router.push('/cantina/products/new')}>
-                <Plus className="mr-2 h-4 w-4" /> Novo
-              </Button> : null}
+          <div className="flex flex-wrap gap-2">
+            {user?.role === 'ADMIN' && !user.isPlatformAdmin && <PriceHistoryReport key={user.tenantId} />}
+            {canCreate && <Button onClick={() => router.push('/cantina/products/new')}>
+              <Plus className="mr-2 h-4 w-4" /> Novo
+            </Button>}
+          </div>
         </div>
 
         <div className="hidden md:block">

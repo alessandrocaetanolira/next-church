@@ -1,4 +1,4 @@
-import type { PrismaClient as TenantPrismaClient } from '@/generated/prisma-tenant';
+import type { TenantDatabase } from '@/infra/database/tenant-transaction';
 
 export type CanteenStatusRecord = {
   isOpen: boolean;
@@ -8,7 +8,7 @@ export type CanteenStatusRecord = {
 };
 
 export class CanteenOperationRepository {
-  constructor(private readonly prisma: TenantPrismaClient) {}
+  constructor(private readonly prisma: TenantDatabase) {}
 
   async getStatus(): Promise<CanteenStatusRecord> {
     const [settings] = await this.prisma.$queryRawUnsafe<Array<{
