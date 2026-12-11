@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from '@/app/api/canteen/sales/route';
+import { GET as exportGET } from '@/app/api/canteen/sales/export/route';
 import { GET as legacyGET, POST as legacyPOST } from '@/app/api/sync/route';
 import { CanteenSalesService } from '@/server/canteen/sales.service';
 import { getRoleDefaultPermissions } from '@/lib/permission-catalog';
@@ -42,6 +43,15 @@ describe('API de vendas versus compra pessoal', () => {
     const response = await POST(new Request('http://localhost/api/canteen/sales', { method: 'POST', body: JSON.stringify(body) }));
     expect(response.status).toBe(200);
     expect(create).toHaveBeenCalledWith(body, buyer);
+  });
+
+  it('exige permissão de exportação e rejeita sessões revogadas antes de acessar o banco', async () => {
+    expect((await exportGET()).status).toBe(403);
+    mocks.auth.mockResolvedValue({ user: { ...buyer, permissions: ['canteen:view', 'canteen:sell'] } });
+    expect((await exportGET()).status).toBe(403);
+    mocks.auth.mockResolvedValue({ user: { ...buyer, authValid: false, permissions: ['canteen:view', 'canteen:export'] } });
+    expect((await exportGET()).status).toBe(401);
+    expect(mocks.client).not.toHaveBeenCalled();
   });
 
   it('não permite usar endpoint legado para contornar policies e estoque', async () => {

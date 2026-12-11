@@ -2,7 +2,7 @@ import { notifyCanteenNewOrder, notifyMemberCreditUpdate } from '@/lib/server/no
 import { ValidationError, ConflictError } from '@/lib/http/errors';
 import { ForbiddenError } from '@/lib/http/errors';
 import { hasActionPermission } from '@/lib/access-control';
-import { generateId } from '@/lib/id';
+import { serverLogger } from '@/lib/server/logger';
 import type { PrismaClient as TenantPrismaClient } from '@/generated/prisma-tenant';
 import { getCanteenStatus } from '@/lib/server/canteen-operation';
 import { CanteenSalesRepository, type SaleItem } from './sales.repository';
@@ -21,6 +21,7 @@ export class CanteenSalesService {
   ) {}
 
   list() { return this.repository.list(); }
+  listForExport() { return this.repository.listForExport(); }
 
   /** Pull pessoal nunca entrega vendas de terceiros; sem vínculo/permissão, nenhum registro é consultado. */
   changes(since: Date, user: User) {
@@ -111,6 +112,9 @@ export class CanteenSalesService {
 
   private async deliver(effect: () => Promise<unknown>) {
     if (this.afterCommit) this.afterCommit(effect);
-    else await effect();
+    else {
+      try { await effect(); }
+      catch { serverLogger.warn('canteen', 'Aviso pós-commit não entregue; venda já confirmada.'); }
+    }
   }
 }

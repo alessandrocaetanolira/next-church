@@ -1,6 +1,6 @@
 import type { Prisma } from '@/generated/prisma-tenant';
 import { generateId } from '@/lib/id';
-import { ConflictError } from '@/lib/http/errors';
+import { ConflictError, ValidationError } from '@/lib/http/errors';
 import { assertSalePaymentMethod, normalizeSaleItems, validateSaleProducts, type ValidatedSaleItem } from './sale-rules';
 import { inTenantTransaction, type TenantDatabase } from '@/infra/database/tenant-transaction';
 
@@ -13,7 +13,7 @@ export type SaleRecord = {
 export function parseSale(sale: SaleRecord) {
   return {
     ...sale,
-    items: JSON.parse(sale.items || '[]'),
+    items: JSON.parse(sale.items || '[]') as SaleItem[],
     createdAt: sale.createdAt.toISOString(),
     updatedAt: sale.updatedAt.toISOString(),
     deletedAt: sale.deletedAt?.toISOString() ?? null,
@@ -39,6 +39,15 @@ export class CanteenSalesRepository {
     return sales.map(parseSale);
   }
 
+  async listForExport() {
+    // Arquivar um pedido pronto o retira da fila, mas mantém seu registro no relatório.
+    const sales = await this.prisma.sale.findMany({
+      where: { OR: [{ deletedAt: null }, { orderStatus: 'ready' }] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return sales.map(parseSale);
+  }
+
   async listChanges(since: Date, memberId?: string) {
     const sales = await this.prisma.sale.findMany({
       where: { updatedAt: { gt: since }, ...(memberId ? { memberId } : {}) },
@@ -54,12 +63,20 @@ export class CanteenSalesRepository {
     const result = await inTenantTransaction(this.prisma, async (tx) => {
       await this.assertOpen(tx);
       assertSalePaymentMethod(data.paymentMethod);
+      if (data.paymentMethod === 'fiado' && !data.memberId) {
+        throw new ValidationError('Fiado está disponível somente para membros cadastrados.');
+      }
       const normalizedItems = normalizeSaleItems(data.items);
       const products = await tx.product.findMany({ where: { id: { in: normalizedItems.map((item) => item.productId) } } });
       const validated = validateSaleProducts(normalizedItems, data.total, products);
+      let memberName = data.memberName;
       if (data.memberId) {
-        const member = await tx.member.findFirst({ where: { id: data.memberId, active: true, approved: true, deletedAt: null } });
+        const member = await tx.member.findFirst({
+          where: { id: data.memberId, active: true, approved: true, deletedAt: null },
+          select: { name: true },
+        });
         if (!member) throw new ConflictError('O membro do pedido não está ativo ou aprovado.');
+        memberName = member.name;
       }
       const sale = await tx.sale.create({
         data: {
@@ -68,7 +85,7 @@ export class CanteenSalesRepository {
           paymentMethod: data.paymentMethod,
           items: JSON.stringify(validated.items),
           memberId: data.memberId,
-          memberName: data.memberName,
+          memberName,
           createdBy: data.createdBy,
           ...(data.createdAt ? { createdAt: data.createdAt } : {}),
         },
@@ -91,7 +108,7 @@ export class CanteenSalesRepository {
         await tx.$executeRawUnsafe(
           `INSERT INTO "CreditTransaction" (id, memberId, memberName, type, amount, saleId, notes, createdBy, createdAt, updatedAt)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          generateId(), data.memberId, data.memberName, 'debit', validated.total, sale.id,
+          generateId(), data.memberId, memberName, 'debit', validated.total, sale.id,
           'Venda em fiado', data.createdBy, data.createdAt?.toISOString() ?? new Date().toISOString(), new Date().toISOString(),
         );
       }

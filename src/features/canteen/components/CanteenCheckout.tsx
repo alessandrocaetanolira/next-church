@@ -86,9 +86,12 @@ export function CanteenCheckout() {
         toast.error('A cantina está fechada no momento.');
         return;
       }
+      let queued = false;
       try {
         await createCanteenSale(payload);
-        await db.sales.put({ ...payload, orderStatus: sendToPrep ? 'preparing' : undefined, _status: 'synced' });
+        try {
+          await db.sales.put({ ...payload, orderStatus: sendToPrep ? 'preparing' : undefined, _status: 'synced' });
+        } catch { /* A venda já foi confirmada e será recuperada na sincronização. */ }
         if (paymentMethod === 'fiado' && consumerType === 'MEMBER') {
           void syncCanteenMembersFromServer(tenantId).catch(() => {
             // A venda já foi confirmada pelo servidor; a sincronização poderá ser refeita depois.
@@ -96,11 +99,15 @@ export function CanteenCheckout() {
         }
       } catch (error) {
         if (!isNetworkError(error)) throw error;
-        await db.sales.put({ ...payload, orderStatus: sendToPrep ? 'preparing' : undefined, _status: 'pending' });
-        await enqueueSyncChange({ module: 'sales', action: 'create', data: payload, timestamp: new Date().toISOString() });
+        await db.transaction('rw', db.sales, db.syncOutbox, async () => {
+          await db.sales.put({ ...payload, orderStatus: sendToPrep ? 'preparing' : undefined, _status: 'pending' });
+          await enqueueSyncChange({ module: 'sales', action: 'create', data: payload, timestamp: payload.createdAt });
+        });
+        queued = true;
       }
       clearCart();
-      toast.success('Venda registrada!');
+      if (queued) toast.info('Venda aguardando sincronização.');
+      else toast.success('Venda registrada!');
       router.replace('/cantina?tab=sales');
     } catch (error) {
       const message = error instanceof Error ? error.message : '';

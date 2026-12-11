@@ -8,6 +8,19 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
 
+export type SalesReportRow = {
+  id: string;
+  createdAt: string;
+  consumerType?: string;
+  memberId?: string | null;
+  memberName?: string | null;
+  paymentMethod: string;
+  orderStatus?: string | null;
+  deletedAt?: string | null;
+  items: { name: string; quantity: number }[];
+  total: number;
+};
+
 function formatMoney(value: number) {
   return `R$ ${value.toFixed(2)}`;
 }
@@ -30,7 +43,7 @@ function escapeCsvCell(value: unknown) {
   const raw = value == null ? '' : String(value);
   // Excel pode executar valores textuais iniciados por =, +, - ou @ como
   // fórmulas. O apóstrofo mantém o conteúdo visível sem permitir execução.
-  const text = typeof value === 'string' && /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  const text = typeof value === 'string' && /^(?:\s*[=+\-@]|[\t\r\n])/.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -51,49 +64,41 @@ function downloadCsv(filename: string, headers: string[], rows: unknown[][]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
-/**
- * Exporta histórico de vendas para PDF usando autotable.
- * 
- * @param {any[]} sales - Array de vendas.
- * @param {string} appName - Nome do aplicativo (default: Mesa App).
- */
-export function exportSalesPDF(sales: any[], appName: string = "Mesa App") {
-  const doc = new jsPDF();
+const SALES_HEADERS = ['ID', 'Data', 'Consumidor', 'Pagamento', 'Status', 'Itens', 'Total'];
+const PAYMENT_LABELS: Record<string, string> = {
+  cash: 'Dinheiro', pix: 'PIX', credit: 'Cartão', fiado: 'Fiado', pending: 'Pendente', cancelled: 'Cancelado',
+};
+
+function salesReportRows(sales: SalesReportRow[], money: (total: number) => number | string) {
+  return sales.map((sale) => [
+    sale.id,
+    format(new Date(sale.createdAt), 'dd/MM/yyyy HH:mm'),
+    getConsumerLabel({ ...sale, consumerType: sale.consumerType ?? (sale.memberId ? 'MEMBER' : 'UNIDENTIFIED') }),
+    PAYMENT_LABELS[sale.paymentMethod] ?? sale.paymentMethod,
+    sale.deletedAt ? 'Arquivado' : getStatusLabel(sale.orderStatus),
+    sale.items.map((item) => `${item.quantity}x ${item.name}`).join(', '),
+    money(sale.total),
+  ]);
+}
+
+export function exportSalesPDF(sales: SalesReportRow[], appName: string = "Mesa App") {
+  const doc = new jsPDF({ orientation: 'landscape' });
   doc.text(`${appName} - Relatório de Vendas`, 14, 15);
   
   autoTable(doc, {
-    head: [['Data', 'Consumidor', 'Pagamento', 'Status', 'Itens', 'Total']],
-    body: sales.map(s => [
-        format(new Date(s.createdAt), "dd/MM"),
-        getConsumerLabel(s),
-        s.paymentMethod,
-        getStatusLabel(s.orderStatus),
-        s.items.map((i: any) => i.name).join(', '),
-        formatMoney(s.total)
-    ]),
+    head: [SALES_HEADERS],
+    body: salesReportRows(sales, formatMoney),
     startY: 20
   });
 
   doc.save(`vendas_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
 }
 
-/**
- * Exporta histórico de vendas em CSV compatível com Excel e LibreOffice.
- * 
- * @param {any[]} sales - Array de vendas.
- */
-export function exportSalesExcel(sales: any[]) {
+export function exportSalesExcel(sales: SalesReportRow[]) {
   downloadCsv(
     `vendas_${format(new Date(), 'yyyy-MM-dd')}.csv`,
-    ['Data', 'Pagamento', 'Consumidor', 'Status', 'Itens', 'Total'],
-    sales.map((sale) => [
-      format(new Date(sale.createdAt), 'dd/MM/yyyy HH:mm'),
-      sale.paymentMethod,
-      getConsumerLabel(sale),
-      getStatusLabel(sale.orderStatus),
-      sale.items.map((item: any) => `${item.quantity}x ${item.name}`).join(', '),
-      sale.total,
-    ]),
+    SALES_HEADERS,
+    salesReportRows(sales, (total) => total),
   );
 }
 

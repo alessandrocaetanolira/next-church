@@ -24,12 +24,29 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { formatCurrency, maskPhone } from "@/lib/utils";
 import { getMemberLedger, registerMemberPayment } from "@/services/canteen/operations-api";
-import { exportDebtExcel, exportDebtPDF, exportSalesExcel, exportSalesPDF, sendWhatsApp } from "../services/export";
+import { exportDebtExcel, exportDebtPDF, exportSalesExcel, exportSalesPDF, sendWhatsApp, type SalesReportRow } from "../services/export";
 import { toast } from "sonner";
 import { useAppSettings } from "@/components/providers/AppSettingsProvider";
 import { SalesWebTable } from '@/features/canteen/components/SalesWebTable';
 import { DebtWebTable } from '@/features/canteen/components/DebtWebTable';
 import { useAuth } from '@/features/auth/hooks/useAuth';
+import { useConnectivity } from '@/hooks/use-connectivity';
+import { getCanteenAccess } from '@/lib/canteen/access';
+import { salesApi } from '../api/sales.api';
+
+type ConsumerFilter = 'ALL' | 'MEMBER' | 'VISITOR' | 'UNIDENTIFIED';
+
+function filterSales<T extends SalesReportRow>(sales: T[], search: string, consumerFilter: ConsumerFilter) {
+  const term = search.trim().toLowerCase();
+  return sales.filter((sale) => {
+    const consumer = sale.consumerType ?? (sale.memberId ? 'MEMBER' : 'UNIDENTIFIED');
+    return (consumerFilter === 'ALL' || consumer === consumerFilter)
+      && (!term || sale.items.some((item) => item.name.toLowerCase().includes(term))
+        || (sale.memberName?.toLowerCase().includes(term) ?? false)
+        || (consumer === 'VISITOR' && 'visitante'.includes(term))
+        || (consumer === 'UNIDENTIFIED' && 'não identificado'.includes(term)));
+  });
+}
 
 type LedgerEntry = {
   id: string;
@@ -57,13 +74,16 @@ type MemberLedger = {
 
 export function SalesHistory() {
   const { user } = useAuth();
+  const online = useConnectivity();
+  const { canExportSales } = getCanteenAccess(user);
   const tenantId = user?.tenantId ?? '';
   const { settings } = useAppSettings();
   const sales = useLiveQuery(() => tenantId ? db.sales.filter((sale) => sale.tenantId === tenantId).toArray().then((items) => items.sort((a, b) => b.createdAt.localeCompare(a.createdAt))) : [], [tenantId]);
   const liveMembers = useLiveQuery(() => tenantId ? db.members.filter((member) => member.tenantId === tenantId && !member.deletedAt && member.status !== 'inactive').toArray() : [], [tenantId]);
   const members = useMemo(() => liveMembers ?? [], [liveMembers]);
   const [search, setSearch] = useState("");
-  const [consumerFilter, setConsumerFilter] = useState<'ALL' | 'MEMBER' | 'VISITOR' | 'UNIDENTIFIED'>('ALL');
+  const [consumerFilter, setConsumerFilter] = useState<ConsumerFilter>('ALL');
+  const [exporting, setExporting] = useState(false);
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState(0);
@@ -78,21 +98,31 @@ export function SalesHistory() {
   const todaySales = useMemo(() => {
     const currentSales = sales ?? [];
     const today = new Date().toDateString();
-    return currentSales.filter((sale) => new Date(sale.createdAt).toDateString() === today);
+    return currentSales.filter((sale) => !sale.deletedAt && !['pending', 'cancelled'].includes(sale.paymentMethod)
+      && new Date(sale.createdAt).toDateString() === today);
   }, [sales]);
 
   const todayTotal = useMemo(() => todaySales.reduce((sum, sale) => sum + sale.total, 0), [todaySales]);
 
-  const filteredSales = useMemo(() => {
-    const term = search.toLowerCase();
-    return (sales ?? []).filter(
-      (sale) =>
-        sale.items.some((item) => item.name.toLowerCase().includes(term)) ||
-        (sale.memberName?.toLowerCase().includes(term) ?? false) ||
-        (sale.consumerType === 'VISITOR' && 'visitante'.includes(term)) ||
-        (sale.consumerType === 'UNIDENTIFIED' && 'não identificado'.includes(term)),
-    ).filter((sale) => consumerFilter === 'ALL' || (sale.consumerType ?? (sale.memberId ? 'MEMBER' : 'UNIDENTIFIED')) === consumerFilter);
-  }, [sales, search, consumerFilter]);
+  const filteredSales = useMemo(() => filterSales(sales ?? [], search, consumerFilter), [sales, search, consumerFilter]);
+
+  const handleSalesExport = async (kind: 'pdf' | 'csv') => {
+    if (!canExportSales || exporting || !online) return;
+    setExporting(true);
+    try {
+      const rows = filterSales(await salesApi.listForExport(), search, consumerFilter);
+      if (!rows.length) {
+        toast.info('Nenhum pedido ou venda encontrado para os filtros selecionados.');
+        return;
+      }
+      if (kind === 'pdf') exportSalesPDF(rows, settings.appName);
+      else exportSalesExcel(rows);
+    } catch {
+      toast.error('Não foi possível exportar os pedidos e vendas. Tente novamente.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const membersWithDebt = useMemo(
     () =>
@@ -301,15 +331,16 @@ export function SalesHistory() {
                 </div>
               </div>
             </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => exportSalesPDF(filteredSales, settings.appName)}>
+            {canExportSales && <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={exporting || !online} onClick={() => void handleSalesExport('pdf')}>
                 <FileText className="mr-1 h-4 w-4" /> PDF
               </Button>
-              <Button variant="outline" size="sm" onClick={() => exportSalesExcel(filteredSales)}>
+              <Button variant="outline" size="sm" disabled={exporting || !online} onClick={() => void handleSalesExport('csv')}>
                 <FileSpreadsheet className="mr-1 h-4 w-4" /> CSV (Excel)
               </Button>
-            </div>
+            </div>}
           </div>
+          {canExportSales && !online && <p className="text-sm text-muted-foreground">Conecte-se à internet para exportar o histórico da cantina.</p>}
 
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

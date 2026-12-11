@@ -3,6 +3,7 @@ import { NotFoundError, ValidationError } from '@/lib/http/errors';
 import { CanteenSalesRepository, parseSale } from './sales.repository';
 import type { PrismaClient as TenantPrismaClient } from '@/generated/prisma-tenant';
 import type { AfterCommit } from '@/infra/database/tenant-transaction';
+import { serverLogger } from '@/lib/server/logger';
 
 const STATUS_NOTIFICATIONS = {
   preparing: ['canteen-order-preparing', 'Pedido em preparo', 'entrou em preparo.'],
@@ -82,6 +83,9 @@ export class CanteenSalesDetailService {
 
   private async deliver(effect: () => Promise<unknown>) {
     if (this.afterCommit) this.afterCommit(effect);
-    else await effect();
+    else {
+      try { await effect(); }
+      catch { serverLogger.warn('canteen', 'Aviso pós-commit não entregue; atualização do pedido já confirmada.'); }
+    }
   }
 }

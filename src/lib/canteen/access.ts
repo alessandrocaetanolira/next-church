@@ -15,12 +15,13 @@ export function getCanteenAccess(user: CanteenUser) {
   // `view` também faz parte do preset do comprador; sozinho não abre vendas de terceiros.
   const canViewSales = hasActionPermission(user, 'canteen', 'view')
     && hasAnyActionPermission(user, 'canteen', ['sell', 'operate', 'manage', 'export']);
+  const canExportSales = canViewSales && hasActionPermission(user, 'canteen', 'export');
   const operationalTabs: CanteenOperationalTab[] = [];
   if (canOperate) operationalTabs.push('orders', 'prep');
   if (canManageProducts) operationalTabs.push('products');
   if (canViewSales) operationalTabs.push('sales');
   if (canManage) operationalTabs.push('loyalty');
-  return { canBrowse, canOrder, canSell, canOperate, canManageProducts, canManage, canViewSales, operationalTabs, canUseCart: canOrder || canSell };
+  return { canBrowse, canOrder, canSell, canOperate, canManageProducts, canManage, canViewSales, canExportSales, operationalTabs, canUseCart: canOrder || canSell };
 }
 
 /** Recalcula a visualização permitida, inclusive quando perfil/permissões mudam por SSE. */

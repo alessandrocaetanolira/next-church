@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PrismaClient } from '@/generated/prisma-tenant';
 import { POST as createSale } from '@/app/api/canteen/sales/route';
+import { GET as exportSales } from '@/app/api/canteen/sales/export/route';
 import { POST as syncPush } from '@/app/api/sync/push/route';
 import { GET as syncPull } from '@/app/api/sync/pull/route';
 import { CanteenSalesService } from '@/server/canteen/sales.service';
@@ -66,6 +67,32 @@ describe('compra pessoal real por API e sincronização, isolada por tenant', ()
     if (directory) fs.rmSync(directory, { recursive: true, force: true });
   });
 
+  it('confirma a gravação mesmo se a notificação falhar, e exporta histórico fora da fila e do limite de 50', async () => {
+    const id = 'report-archived';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.notify.mockRejectedValueOnce(new Error('Notificação indisponível'));
+    expect((await createSale(request({ ...input(), id }))).status).toBe(200);
+    expect(warn).toHaveBeenCalled();
+    const order = await a.sale.findUniqueOrThrow({ where: { id } });
+    expect(order).toMatchObject({ memberId: 'self', paymentMethod: 'pending', total: 5 });
+    await a.sale.update({ where: { id }, data: { orderStatus: 'ready', paymentMethod: 'pix', deletedAt: new Date(), createdAt: new Date(0) } });
+    const filler = { total: 5, items: order.items, paymentMethod: 'pix', createdBy: 'Caixa' };
+    await a.sale.createMany({ data: Array.from({ length: 51 }, (_, index) => ({ ...filler, id: `report-${index}` })) });
+    await b.sale.create({ data: { ...filler, id: 'report-other-tenant' } });
+    try {
+      mocks.auth.mockResolvedValue({ user: { ...buyer, permissions: ['canteen:view', 'canteen:export'] } });
+      const response = await exportSales();
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toContain('no-store');
+      const rows = await response.json();
+      expect(rows).toHaveLength(52);
+      expect(rows).toContainEqual(expect.objectContaining({ id, orderStatus: 'ready', deletedAt: expect.any(String), items: expect.any(Array) }));
+    } finally {
+      await a.sale.deleteMany({ where: { id: { startsWith: 'report-' } } });
+      await b.sale.delete({ where: { id: 'report-other-tenant' } });
+    }
+  });
+
   it('membro pede sem sell/operate e a API fixa o vínculo do próprio comprador', async () => {
     const response = await createSale(request(input()));
     expect(response.status).toBe(200);
@@ -97,6 +124,23 @@ describe('compra pessoal real por API e sincronização, isolada por tenant', ()
     expect((await createSale(request({ ...input(), paymentMethod: 'pix' }))).status).toBe(403);
     expect(await a.sale.count()).toBe(count);
     expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  it('recusa fiado sem membro e registra o nome oficial do membro no pedido e no extrato', async () => {
+    mocks.auth.mockResolvedValue({ user: { ...buyer, permissions: ['canteen:sell'] } });
+    const sale = { ...input(), id: 'member-credit-sale', intent: 'sale', paymentMethod: 'fiado', orderStatus: 'preparing', consumerType: 'MEMBER', memberName: 'Nome desatualizado' };
+    expect((await createSale(request({ ...sale, memberId: null }))).status).toBe(422);
+    expect(await a.sale.findUnique({ where: { id: sale.id } })).toBeNull();
+    expect((await createSale(request({ ...sale, memberId: 'self' }))).status).toBe(200);
+    try {
+      expect(await a.sale.findUniqueOrThrow({ where: { id: sale.id } })).toMatchObject({ memberName: 'Membro A' });
+      expect(await a.creditTransaction.findFirstOrThrow({ where: { saleId: sale.id } })).toMatchObject({ memberName: 'Membro A', amount: 5 });
+    } finally {
+      await a.creditTransaction.deleteMany({ where: { saleId: sale.id } });
+      await a.sale.delete({ where: { id: sale.id } });
+      await a.member.update({ where: { id: 'self' }, data: { creditBalance: { decrement: 5 } } });
+      await a.product.update({ where: { id: 'water' }, data: { stock: { increment: 1 } } });
+    }
   });
 
   it.each(['unavailable', 'closed'])('replay pelo sync também rejeita pedido %s e não emite notificação', async (reason) => {
